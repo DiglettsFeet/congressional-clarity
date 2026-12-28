@@ -30,12 +30,12 @@
 </dl>
 <a href="https://www.house.gov/the-house-explained/the-legislative-process/bills-resolutions">House guide to bills and resolutions ↗</a>
 </aside>
-<div id="examples"><h2>Explore selected bills</h2>
-<div class="grid">
-<button data-id="119,S. 5"><small>IMMIGRATION</small><strong>Laken Riley Act</strong>S. 5 &nbsp; · &nbsp; 119th Congress <b>↗</b></button>
-<button data-id="118,H.R. 82"><small>SOCIAL SECURITY</small><strong>Social Security Fairness Act</strong>H.R. 82 &nbsp; · &nbsp; 118th Congress <b>↗</b></button>
-<button data-id="117,H.R. 3684"><small>INFRASTRUCTURE</small><strong>Infrastructure Investment and Jobs Act</strong>H.R. 3684 &nbsp; · &nbsp; 117th Congress <b>↗</b></button>
-</div></div></section>
+<div class="feedHead"><h2>Recent congressional actions</h2>
+<label>Show<select id="activity" disabled><option value="major">Major actions</option><option value="all">All recent actions</option></select></label></div>
+<p class="feedNote">The latest action on each of up to 500 recently updated measures, sorted by action date. Major actions include committee reports, chamber decisions, vetoes and new laws.</p>
+<div class="grid" id="feed" aria-live="polite"></div>
+<button id="more" hidden>Show more actions</button>
+</section>
 <section id="members" hidden><small>DELEGATIONS</small><h1>Find current members</h1><form id="directory"><label>State or territory<select id="state"></select></label><button>Show members →</button></form><div id="people" aria-live="polite"></div></section>
 <section id="profile" hidden><a id="back" href="#members">← Back to delegation</a>
 <div id="bio" aria-live="polite"></div></section>

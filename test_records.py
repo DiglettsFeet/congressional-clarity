@@ -92,5 +92,17 @@ class Tests(unittest.TestCase):
         self.assertEqual(result['state'],'GA')
         self.assertEqual(result['website'],'')
 
+    @patch.object(records,'congress')
+    def test_recent(self, api):
+        def row(number,date,text):
+            return dict(congress=119,type='HR',number=str(number),title='Example',
+                        latestAction=dict(actionDate=date,text=text))
+        first=row(2,'2026-12-10','Passed Senate without amendment.')
+        api.side_effect=lambda path,q: dict(bills=([first,row(1,'2026-12-08','Referred to committee.')]
+            if q=='&offset=0' else [first,row(3,'2026-12-12','Became Public Law No: 119-1.'),{}]))
+        results=records.lookup({'recent':'1'})
+        self.assertEqual([r['number'] for r in results],['3','2','1'])
+        self.assertEqual([r['stage'] for r in results],['Became law','Passed Senate',''])
+
 if __name__=='__main__':
     unittest.main()

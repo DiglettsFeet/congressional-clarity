@@ -71,3 +71,13 @@ td,th{padding:12px 6px;border-bottom:1px solid var(--line);text-align:left}
   .guide dt{padding:14px 0 3px}
   .guide dd{border:0;padding-top:0}
 }
+.feedHead{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:36px}
+.feedHead h2{margin:0}
+.feedNote{font-size:16px;max-width:90ch}
+#feed button{display:flex;flex-direction:column;align-items:stretch;overflow-wrap:anywhere}
+#feed strong,#feed span:first-of-type{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;min-height:0}
+#feed strong{font-size:23px;line-height:1.18}
+#feed span{line-height:1.5}
+.openBill{margin-top:auto;padding-top:20px;color:var(--ink);font-weight:600}
+#more{margin-top:18px}
+.latest{display:block;float:none;font-size:16px;color:var(--ink)}

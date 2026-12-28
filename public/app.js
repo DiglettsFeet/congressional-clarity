@@ -10,6 +10,7 @@ function page(){
   const current = match ? (match[2]?'profile':'members') : ['members','about'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'bills';
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==current);
   document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(match?'members':current)));
+  if(current==='bills') recentActions();
   if(match){
     const [,state,member]=match;
     $('state').value=state;
@@ -80,6 +81,7 @@ $('search').onsubmit=e=>{
   load(target,{c,kind,number},data=>{
     target.innerHTML=`<small>${c}TH CONGRESS · ${kind.toUpperCase()} ${number} · ${esc(data.topic)}</small>
       <h2>${esc(data.title)}</h2><a href="${esc(data.url)}" target="_blank" rel="noopener">View on Congress.gov ↗</a>
+      ${data.latest?`<p><b class="latest">Latest action · ${esc(data.latest.actionDate)}</b> ${esc(data.latest.text)}</p>`:''}
       <details><summary>Bill summary ${esc(data.summaryDate)}</summary><p>${esc(data.summary || 'No summary published yet.')}</p></details>
       <h2>Recorded votes (${data.votes.length})</h2>
       <p>${data.votes.length?'Read the motion before interpreting a vote. Some votes concern amendments or procedure.':'No recorded floor votes found for this measure.'}</p>`;
@@ -99,11 +101,55 @@ $('search').onsubmit=e=>{
     }
   });
 };
-document.querySelectorAll('[data-id]').forEach(button=>button.onclick=()=>{
-  [$('term').value,$('number').value]=button.dataset.id.split(',');
-  $('search').requestSubmit();
-  $('search').scrollIntoView({block:'start'});
-});
+const prefixes={hr:'H.R.',s:'S.',hres:'H.Res.',sres:'S.Res.',hjres:'H.J.Res.',sjres:'S.J.Res.',hconres:'H.Con.Res.',sconres:'S.Con.Res.'};
+let feedTime=0, fetching=false;
+async function recentActions(){
+  if(fetching || Date.now()-feedTime<900000 || $('bills').hidden || document.hidden) return;
+  fetching=true;
+  feedTime=Date.now();
+  const target=$('feed'), filter=$('activity'), more=$('more');
+  filter.disabled=true;
+  more.hidden=true;
+  await load(target,{recent:1},records=>{
+    if(!records.length) throw Error('No recent actions available.');
+
+    filter.disabled=false;
+    if(!records.some(r=>r.stage)) filter.value='all';
+    let count=6;
+    function draw(){
+      const rows=filter.value==='major'?records.filter(r=>r.stage):records;
+      target.replaceChildren();
+      if(!rows.length) target.textContent='No major actions in this batch. Choose All recent actions to see other updates.';
+      for(const r of rows.slice(0,count)){
+        const button=document.createElement('button');
+        const bill=prefixes[r.kind]+' '+r.number;
+        const date=new Date(r.date+'T00:00:00Z').toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'});
+        button.innerHTML=`<small>${esc(date)} · ${esc(r.stage||'Latest action')}</small>
+          <strong>${esc(r.title)}</strong><span>${esc(r.text)}</span>
+          <span class="openBill">${esc(bill)} · ${ordinal(r.c)} Congress →</span>`;
+        button.onclick=()=>{
+          $('term').value=r.c;
+          $('number').value=bill;
+          $('search').requestSubmit();
+          $('search').scrollIntoView({block:'start'});
+        };
+        target.append(button);
+      }
+      more.hidden=count>=rows.length;
+    }
+    filter.onchange=()=>{count=6;draw()};
+    more.onclick=()=>{count+=6;draw()};
+    draw();
+  });
+  fetching=false;
+  if(filter.disabled){
+    more.textContent='Try again';
+    more.hidden=false;
+    more.onclick=()=>{feedTime=0;more.textContent='Show more actions';recentActions()};
+  }
+}
+document.addEventListener('visibilitychange',recentActions);
+setInterval(recentActions,60000);
 
 function seat(state, chamber, district){
   return chamber==='Senate'?'Senate':state+'-'+(Number(district)||'AL');

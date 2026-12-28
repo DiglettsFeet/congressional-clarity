@@ -130,7 +130,7 @@ def bill(c, kind, number):
         except (OSError, KeyError, ValueError, RuntimeError):
             summary = {'text':'Summary temporarily unavailable.'}
         votes = pending.result()
-    return dict(title=info['title'], topic=(info.get('policyArea') or {}).get('name'),
+    return dict(title=info['title'], latest=info.get('latestAction'), topic=(info.get('policyArea') or {}).get('name'),
                 url=f'https://www.congress.gov/bill/{ordinal(c)}-congress/{TYPES[kind]}/{number}',
                 summary=html.unescape(re.sub('<[^>]*>', ' ', summary.get('text') or '')).strip(),
                 summaryDate=summary.get('actionDate'), votes=votes)
@@ -236,7 +236,44 @@ def profile(member_id):
                        for t in terms])
 
 
+# Match the outcome, not a reference to an earlier step inside the action.
+MILESTONES = [
+    (r'became (?:public|private) law|signed by (?:the )?president', 'Became law'),
+    (r'vetoed by (?:the )?president|pocket vetoed', 'Vetoed'),
+    (r'presented to (?:the )?president', 'Sent to president'),
+    (r'failed (?:of )?passage|failed to pass|on passage .*? failed|on motion to suspend the rules and pass .*? failed', 'Passage failed'),
+    (r'passed (?:the )?house\b|on passage passed|on motion to suspend the rules and pass .*? agreed to', 'Passed House'),
+    (r'passed (?:the )?senate\b', 'Passed Senate'),
+    (r'(?:resolution )?agreed to in (?:the )?(?:house|senate)|on agreeing to the resolution .*?agreed to', 'Resolution agreed to'),
+    (r'passed/agreed to in (?:house|senate)', 'Chamber approval'),
+    (r'house agreed to .{0,60}amendment|senate agreed to .{0,60}amendment|(?:house|senate) concurred in', 'Chamber agreement'),
+    (r'ordered to be reported|committee on .+?\. reported|reported (?:to |by |from )', 'Committee action'),
+]
+
+
+def recent():
+    # API lists are ordered by record update. Re-sort by actual action date.
+    with ThreadPoolExecutor(2) as pool:
+        pages = list(pool.map(lambda offset: congress('bill', f'&offset={offset}'), [0, 250]))
+    items = {}
+    for page in pages:
+        for b in page.get('bills', []):
+            action = b.get('latestAction') or {}
+            date, text = action.get('actionDate'), action.get('text')
+            c, kind, number = b.get('congress'), str(b.get('type','')).lower(), str(b.get('number',''))
+            if not (date and text and kind in TYPES and number.isdigit() and str(c).isdigit() and 117 <= int(c) <= 120):
+                continue
+            stage = next((label for pattern,label in MILESTONES if re.match(pattern,text.strip(),re.I)), '')
+            key = (int(c),kind,number)
+            if key not in items or date > items[key]['date']:
+                items[key] = dict(c=int(c),kind=kind,number=number,title=b.get('title') or 'Untitled measure',
+                                  date=date,text=text,stage=stage)
+    return sorted(items.values(), key=lambda item:(item['date'], bool(item['stage'])), reverse=True)
+
+
 def lookup(q):
+    if q.get('recent') == '1':
+        return recent()
     if re.fullmatch('[A-Z][0-9]{6}', q.get('member','')):
         if 'history' in q:
             c = int(q['history'])
