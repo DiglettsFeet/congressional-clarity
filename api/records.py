@@ -1,4 +1,9 @@
-"""Stateless Congressional Clarity API. Only fixed government endpoints are reachable."""
+"""Stateless Congressional Clarity API. Only fixed congressional data endpoints are reachable."""
+import csv
+import gzip
+import io
+import time
+from functools import lru_cache
 import html
 import json
 import os
@@ -19,7 +24,7 @@ def fetch(url, headers=None):
     request = Request(url, headers={'User-Agent': 'CongressionalClarity/1.0 (+https://congressional-clarity.vercel.app)'})
     for name, value in (headers or {}).items():
         request.add_unredirected_header(name, value)
-    with urlopen(request, timeout=9) as response:
+    with urlopen(request, timeout=22) as response:
         return response.read()
 
 
@@ -131,14 +136,116 @@ def bill(c, kind, number):
                 summaryDate=summary.get('actionDate'), votes=votes)
 
 
+# Voteview assigns a rollnumber across an entire Congress. The official
+# clerk_rollnumber restarts each session and is only used for source links.
+CAST = {'1':'Yea', '2':'Paired Yea', '3':'Announced Yea', '4':'Announced Nay',
+        '5':'Paired Nay', '6':'Nay', '7':'Present', '8':'Present'}
+
+
+@lru_cache(maxsize=12)
+def dataset(prefix, category, window):
+    ext = 'json' if category == 'rollcalls' else 'csv'
+    url = f'https://voteview.com/static/data/out/{category}/{prefix}_{category}.{ext}'
+    try:
+        raw = fetch(url)
+        if raw.startswith(b'\x1f\x8b'):
+            raw = gzip.decompress(raw)
+        if ext == 'json':
+            rows = json.loads(raw)
+            if isinstance(rows,dict):
+                rows = rows.get('rollcalls') or rows.get('data') or list(rows.values())
+            if not rows or not isinstance(rows[0],dict) or 'rollnumber' not in rows[0]:
+                raise ValueError
+            return rows
+        reader = csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))
+        if not reader.fieldnames or 'icpsr' not in reader.fieldnames:
+            raise ValueError
+        if category == 'members':
+            return [(r['bioguide_id'], r['icpsr']) for r in reader]
+        # Compact the large House matrix before caching it.
+        positions = {}
+        for r in reader:
+            if r['cast_code'] in CAST:
+                positions.setdefault(r['icpsr'], {})[int(r['rollnumber'])] = CAST[r['cast_code']]
+        return positions
+    except (OSError, KeyError, ValueError, TypeError) as exc:
+        raise RuntimeError(f'Voteview {category} unavailable for {prefix}.') from exc
+
+
+def history(member, c, chamber):
+    prefix = chamber[0] + str(c)
+    window = int(time.time() // 1800)
+    with ThreadPoolExecutor(3) as pool:
+        members, calls, casts = pool.map(lambda name: dataset(prefix, name, window),
+                                         ['members','rollcalls','votes'])
+    ids = [i for bio,i in members if bio == member]
+    if not ids:
+        raise RuntimeError(f'No Voteview member match for {prefix}.')
+    positions = {n:v for i in ids for n,v in casts.get(i, {}).items()}
+    bills = {}
+    for row in calls:
+        position = positions.get(int(row['rollnumber']))
+        number = re.sub(r'[^A-Z0-9]', '', str(row.get('bill_number') or '').upper())
+        match = re.fullmatch(r'(HR|S|[HS](?:J|CON)?RES)([0-9]+)', number)
+        if not match or not position:
+            continue
+        kind, num = match.groups()
+        item = bills.setdefault(number, dict(c=c, number=number, chamber=chamber, votes=[],
+            url=f'https://www.congress.gov/bill/{c}th-congress/{TYPES[kind.lower()]}/{int(num)}',
+            topic='', title=''))
+        topic = row.get('crs_policy_area')
+        if topic:
+            item['topic'] = str(topic[0] if isinstance(topic,list) else topic)
+        question = row.get('vote_question') or row.get('question') or ''
+        title = row.get('vote_desc') or row.get('dtl_desc') or ''
+        if not item['title'] or re.search(r'passage|and pass', question, re.I):
+            item['title'] = title
+        link = ''
+        if row.get('session') and row.get('clerk_rollnumber'):
+            link = source(chamber,c,int(row['session']),int(row['clerk_rollnumber']))
+        item['votes'].append(dict(date=row.get('date'), question=question, text=title,
+                                  position=position, url=link))
+    if positions and not bills:
+        raise RuntimeError(f'No linked legislation found for {prefix}.')
+    return list(bills.values())
+
+
+def profile(member_id):
+    data = congress('member/' + member_id)['member']
+    terms = data['terms']
+    if isinstance(terms, dict):
+        terms = terms['item']
+    terms = sorted(terms, key=lambda t: int(t['congress']))
+    parties = data.get('partyHistory') or []
+    current = terms[-1]
+    website = data.get('officialWebsiteUrl') or ''
+    image = (data.get('depiction') or {}).get('imageUrl') or ''
+    return dict(id=member_id, name=data['directOrderName'], last=data['lastName'],
+                party=parties[-1].get('partyName') if parties else None,
+                state=current['stateCode'], chamber=current['chamber'],
+                district=current.get('district', data.get('district')),
+                birth=data.get('birthYear'), office=(data.get('addressInformation') or {}).get('phoneNumber'),
+                website=website if website.startswith('https://') else '',
+                image=image if image.startswith('https://www.congress.gov/') else '',
+                terms=[{k:t.get(k) for k in ('congress','chamber','stateCode','district','startYear','endYear')}
+                       for t in terms])
+
+
 def lookup(q):
+    if re.fullmatch('[A-Z][0-9]{6}', q.get('member','')):
+        if 'history' in q:
+            c = int(q['history'])
+            if 93 <= c <= 120 and q.get('chamber') in ('Senate','House'):
+                return history(q['member'], c, q['chamber'])
+            raise ValueError
+        return profile(q['member'])
     if re.fullmatch('[A-Z]{2}', q.get('state','')):
         members = congress("member/" + q["state"], "&currentMember=true")["members"]
         return [dict(name=m['name'], party=m['partyName'], district=m.get('district'),
                      chamber=m['terms']['item'][-1]['chamber'], id=m['bioguideId'])
                 for m in members]
     c = int(q['c'])
-    if not 117 <= c <= 120:
+    if not 93 <= c <= 120:
         raise ValueError
     if q.get('chamber') in ('House','Senate'):
         s, r = int(q['session']), int(q['roll'])
