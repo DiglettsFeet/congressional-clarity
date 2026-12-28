@@ -81,3 +81,41 @@ td,th{padding:12px 6px;border-bottom:1px solid var(--line);text-align:left}
 .openBill{margin-top:auto;padding-top:20px;color:var(--ink);font-weight:600}
 #more{margin-top:18px}
 .latest{display:block;float:none;font-size:16px;color:var(--ink)}
+header .wrap,nav{flex-wrap:wrap}
+nav{gap:14px 22px}
+nav a{font-size:15px}
+[hidden]{display:none!important}
+h3{font:normal 25px/1.2 Georgia,serif;letter-spacing:-.02em;margin:20px 0 8px}
+.links,.facts{display:flex;align-items:center;gap:14px 24px;flex-wrap:wrap}
+.links,.examples,.readerLink{display:flex;flex-wrap:wrap;gap:9px 16px;margin:18px 0;align-items:center}
+.examples,.facts,#scan,#scopeNote,#verified{font-size:15px;color:var(--muted)}
+.brief,#review,#math,#story{background:#e4ede4;border-radius:12px;padding:clamp(18px,3vw,32px);margin-top:22px}
+.brief h3{font-size:30px;margin-top:10px}
+.facts{margin-top:20px;align-items:start;border-top:1px solid #c0d5c8;padding-top:16px}
+.facts span{display:block;color:var(--ink);font-weight:600}
+.steps{list-style:none;padding:0 0 0 22px;border-left:2px solid #aec4b8;margin-left:6px;max-width:86ch}
+.steps li{position:relative;margin-bottom:18px}
+.steps li:before{content:'';border-radius:50%;background:var(--ink);width:10px;height:10px;position:absolute;left:-28px;top:.45em}
+.steps time{display:block;font-size:14px;font-weight:700}
+#entries details{padding:13px 18px;margin:6px 0}
+#entries p,#reader details p{font-size:16px}
+#entries summary,#reader details>summary,#pair>summary{font-weight:600}
+#story button{margin:10px 10px 0 0}
+#learn button,#reader button,#transparency button{height:auto;min-height:44px}
+#math{margin:0;padding:0}
+#math label:first-child{flex-basis:100%}
+input[type=checkbox]{display:inline-block;width:18px;height:18px;vertical-align:middle;accent-color:var(--ink)}
+.minor{background:white;color:var(--ink);border:1px solid var(--line);font-size:14px}
+.minor:hover{color:white}
+#browseForm{margin:24px 0 0}
+#found a{text-decoration-thickness:1px;text-underline-offset:3px}
+#reader,#transparency,#learn,#legislation{overflow-wrap:anywhere}
+#reader details[open]>summary,#pair[open]>summary{margin-bottom:18px}
+.scroll,pre{max-height:32rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{padding:15px;background:#f6f6f1;font:15px/1.65 ui-monospace,monospace}
+.diff{padding:14px;margin:8px 0;background:#f3f5f3;border-left:4px solid #91a69d}
+.diff.Added{border-color:#29815d}.diff.Removed{border-color:#a34435}.diff.Changed{border-color:#bd832b;background:#fff9eb}
+.diff del,.diff ins{display:block;padding:6px 10px}
+.diff del{background:#ffe6e2;color:#842719}
+.diff ins{background:#daf4e7;color:#104d36}
+@media(max-width:760px){nav{gap:9px 15px}nav a{font-size:14px}.filters label{flex-basis:100%}#reader details{padding:13px}#story button{margin-right:0}.steps{font-size:15px}#learn h1,#transparency h1{font-size:36px}}

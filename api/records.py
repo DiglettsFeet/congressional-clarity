@@ -103,9 +103,13 @@ def record(chamber, c, session, roll):
 
 def actions(path, c):
     votes = {}
+    events = {}
     for offset in range(0, 2500, 250):
         data = congress(path + '/actions', f'&offset={offset}')
         for action in data['actions']:
+            date, note = action['actionDate'], action['text']
+            events[date,note] = dict(date=date, text=note, tag=action.get('type',''),
+                                      recorded=bool(action.get('recordedVotes')))
             for v in action.get('recordedVotes', []):
                 ch = v['chamber']
                 if ch not in ('House', 'Senate'):
@@ -117,7 +121,8 @@ def actions(path, c):
             break
     else:
         raise RuntimeError('Too many actions to display. See Congress.gov for the full record.')
-    return sorted(votes.values(), key=lambda v:(v['date'], v['roll']), reverse=True)
+    timeline = sorted(events.values(), key=lambda e:e['date'], reverse=True)
+    return timeline, sorted(votes.values(), key=lambda v:(v['date'], v['roll']), reverse=True)
 
 
 def bill(c, kind, number):
@@ -127,11 +132,11 @@ def bill(c, kind, number):
         pending = pool.submit(actions, path, c)
         try:
             items = congress(path + '/summaries')['summaries']
-            summary = max(items, key=lambda x:x.get('updateDate',''), default={})
+            summary = max(items, key=lambda x:(x.get('actionDate') or '',x.get('updateDate') or ''), default={})
         except (OSError, KeyError, ValueError, RuntimeError):
             summary = {'text':'Summary temporarily unavailable.'}
-        votes = pending.result()
-    return dict(title=info['title'], latest=info.get('latestAction'), topic=(info.get('policyArea') or {}).get('name'),
+        timeline, votes = pending.result()
+    return dict(**overview(info), timeline=timeline, title=info['title'], latest=info.get('latestAction'), topic=(info.get('policyArea') or {}).get('name'),
                 url=f'https://www.congress.gov/bill/{ordinal(c)}-congress/{TYPES[kind]}/{number}',
                 summary=html.unescape(re.sub('<[^>]*>', ' ', summary.get('text') or '')).strip(),
                 summaryDate=summary.get('actionDate'), votes=votes)
@@ -254,9 +259,7 @@ MILESTONES = [
 
 def recent():
     # API lists are ordered by record update. Re-sort by actual action date.
-    now = datetime.now(timezone.utc)
-    year = now.year - int(now < datetime(now.year,1,3,17,tzinfo=timezone.utc))
-    current = (year - 1789) // 2 + 1
+    current = current_congress()
     with ThreadPoolExecutor(2) as pool:
         pages = list(pool.map(lambda offset: congress(f'bill/{current}', f'&offset={offset}'), [0, 250]))
     items = {}
@@ -279,7 +282,110 @@ def recent():
     return sorted(items.values(), key=lambda item:(item['date'], bool(item['stage'])), reverse=True)
 
 
+
+def current_congress():
+    now = datetime.now(timezone.utc)
+    year = now.year - int(now < datetime(now.year,1,3,17,tzinfo=timezone.utc))
+    return (year - 1789) // 2 + 1
+
+
+def browse(c, kind, page):
+    if not 117 <= c <= current_congress() or kind not in ('hr', 's') or not 0 <= page <= 100:
+        raise ValueError
+    result = congress(f'bill/{c}/{kind}', f'&offset={page*250}')
+    items = []
+    for b in result['bills']:
+        latest = b.get('latestAction') or {}
+        if not latest.get('actionDate') or not str(b.get('number','')).isdigit():
+            continue
+        items.append(dict(number=str(b['number']), title=b.get('title') or '',
+                          date=latest['actionDate'], action=latest.get('text') or ''))
+    return dict(items=items, more=bool(result.get('pagination',{}).get('next')),
+                current=current_congress(), today=datetime.now(timezone.utc).date().isoformat())
+
+
+def overview(info):
+    sponsors = info.get('sponsors') or []
+    return dict(introduced=info.get('introducedDate'), sponsor=sponsors[0].get('fullName') if sponsors else '',
+                cosponsors=(info.get('cosponsors') or {}).get('count'),
+                laws=[str(x.get('number','')) for x in info.get('laws') or []],
+                estimates=[{'title':e.get('title') or 'Cost estimate','date':e.get('pubDate'),'url':e['url']}
+                    for e in info.get('cboCostEstimates') or [] if re.match(r'https://(?:www\.)?cbo\.gov/',e.get('url') or '')],
+                current=current_congress())
+
+
+def collection(path, key, max_pages=6):
+    rows = []
+    for page in range(max_pages):
+        data = congress(path, f'&offset={page*250}')
+        rows.extend(data[key])
+        if not data.get('pagination',{}).get('next'):
+            return rows
+    raise RuntimeError('This collection is too large for this view. See the complete record on Congress.gov.')
+
+
+def support(path):
+    rows = collection(path+'/cosponsors','cosponsors')
+    parties = {}
+    for r in rows:
+        if r.get('sponsorshipWithdrawnDate'):
+            continue
+        p = r.get('party') or 'Unknown'
+        parties[p] = parties.get(p,0)+1
+    return parties
+
+
+def references(path):
+    def part(pair):
+        endpoint, key = pair
+        try:
+            rows = collection(path+'/'+endpoint,key)
+            if key=='committees':
+                return [r['name'] for r in rows]
+            if key=='relatedBills':
+                return [dict(c=b['congress'],kind=b['type'].lower(),number=b['number'],title=b.get('title'),
+                             links=[rel.get('type','') for rel in b.get('relationshipDetails') or []])
+                        for b in rows if b.get('type','').lower() in TYPES]
+            return [dict(number=a['number'],kind=a['type'],note=a.get('purpose') or a.get('description'),
+                         action=(a.get('latestAction') or {}).get('text'))
+                    for a in rows]
+        except (OSError, KeyError, TypeError, ValueError, RuntimeError):
+            return None
+    keys = [('committees','committees'),('relatedbills','relatedBills'),('amendments','amendments')]
+    with ThreadPoolExecutor(3) as pool:
+        return dict(zip(['committees','related','amendments'],pool.map(part,keys)))
+
+
+def versions(path):
+    result = []
+    for v in collection(path+'/text', 'textVersions'):
+        formats = v.get('formats') or []
+        links = [f['url'] for f in formats if re.match(r'https://(www\.)?(congress|govinfo)\.gov/',f.get('url',''))]
+        match = re.search(r'BILLS-\d+[a-z]+\d+([a-z]{1,10})\.', ' '.join(links), re.I)
+        result.append(dict(label=v.get('type') or 'Text', date=(v.get('date') or '')[:10],
+                           code=match.group(1).lower() if match else '', url=links[0] if links else ''))
+    return result
+
+
+def document(c, kind, number, code):
+    if not re.fullmatch('[a-z]{1,10}',code):
+        raise ValueError
+    package = f'BILLS-{c}{kind}{number}{code}'
+    url = f'https://www.govinfo.gov/content/pkg/{package}/html/{package}.htm'
+    raw = fetch(url).decode('utf-8','replace')
+    pre = re.search(r'<pre\b[^>]*>(.*?)</pre>',raw,re.I|re.S)
+    if not pre:
+        raise RuntimeError('Text unavailable here. Open the original document instead.')
+    body = html.unescape(re.sub(r'<[^>]*>', '', pre.group(1))).strip()
+    if not body or len(json.dumps(body)) > 3800000:
+        raise RuntimeError('Open the original document to read this version in full.')
+    return dict(body=body,url=url)
+
+
+
 def lookup(q):
+    if 'browse' in q:
+        return browse(int(q['c']), q['kind'], int(q['browse']))
     if q.get('recent') in ('1','current'):
         return recent()
     if re.fullmatch('[A-Z][0-9]{6}', q.get('member','')):
@@ -302,7 +408,18 @@ def lookup(q):
         if s in (1,2) and 1 <= r <= 9999:
             return record(q['chamber'], c, s, r)
     elif q.get('kind') in TYPES and 1 <= int(q['number']) <= 99999:
-        return bill(c, q['kind'], int(q['number']))
+        kind, number = q['kind'], int(q['number'])
+        path = f'bill/{c}/{kind}/{number}'
+        view = q.get('view')
+        if view == 'versions':
+            return versions(path)
+        if view == 'text':
+            return document(c,kind,number,q['code'])
+        if view == 'support':
+            return support(path)
+        if view == 'references':
+            return references(path)
+        return bill(c,kind,number)
     raise ValueError
 
 
@@ -315,7 +432,7 @@ class handler(BaseHTTPRequestHandler):
             status = 502
             result = {'error':{404:'No matching record. Check the Congress and number.',
                                429:'Request limit reached. Try again later.',
-                               403:'The chamber denied access to the roll call. Open the official XML link.'
+                               403:'The source denied access. Use the official record link.'
                                }.get(exc.code,'Government data service unavailable. Try again.')}
         except RuntimeError as exc:
             status, result = 503, {'error':str(exc)}

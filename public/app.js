@@ -7,9 +7,21 @@ $('state').value = 'GA';
 
 function page(){
   const match = location.hash.match(/^#members\/([A-Z]{2})(?:\/([A-Z]\d{6}))?$/);
-  const current = match ? (match[2]?'profile':'members') : ['members','about'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'bills';
+  const billRoute=location.hash.match(/^#bill\/(\d{2,3})\/(hr|s|[hs](?:j|con)?res)\/([1-9]\d{0,4})$/);
+  const part=location.hash.split('/')[0].slice(1);
+  const current = billRoute?'legislation':match ? (match[2]?'profile':'members') : ['members','about','learn','legislation','transparency'].includes(part) ? part : 'bills';
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==current);
   document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(match?'members':current)));
+  if(current==='learn') learnPage();
+  if(current==='transparency') explorer();
+  if(current==='legislation'){
+    if(billRoute){
+      const [,c,kind,number]=billRoute;
+      $('readTerm').value=c;
+      $('readNumber').value=prefixes[kind]+' '+number;
+      openBill(c,kind,number);
+    }else $('results').replaceChildren();
+  }
   if(current==='bills') recentActions();
   if(match){
     const [,state,member]=match;
@@ -68,23 +80,17 @@ function rollCall(target, data, chamber){
   filter();
 }
 
-$('search').onsubmit=e=>{
-  e.preventDefault();
-  const match=$('number').value.toLowerCase().replace(/[.\s]/g,'').match(/^(hr|s|[hs](?:j|con)?res)([1-9]\d{0,4})$/);
+function openBill(c,kind,number){
   const target=$('results');
-  if(!match){
-    target.token=null;
-    target.textContent='Include the bill type and number, for example H.R. 82 or S. 5.';
-    return;
-  }
-  const [,kind,number]=match, c=$('term').value;
+  const params={c,kind,number};
   load(target,{c,kind,number},data=>{
-    target.innerHTML=`<small>${c}TH CONGRESS · ${kind.toUpperCase()} ${number} · ${esc(data.topic)}</small>
+    target.innerHTML=`<small>${ordinal(c)} CONGRESS · ${prefixes[kind]} ${number} · ${esc(data.topic)}</small>
       <h2>${esc(data.title)}</h2><a href="${esc(data.url)}" target="_blank" rel="noopener">View on Congress.gov ↗</a>
       ${data.latest?`<p><b class="latest">Latest action · ${esc(data.latest.actionDate)}</b> ${esc(data.latest.text)}</p>`:''}
-      <details><summary>Bill summary ${esc(data.summaryDate)}</summary><p>${esc(data.summary || 'No summary published yet.')}</p></details>
+      <div id="reader"></div>
       <h2>Recorded votes (${data.votes.length})</h2>
       <p>${data.votes.length?'Read the motion before interpreting a vote. Some votes concern amendments or procedure.':'No recorded floor votes found for this measure.'}</p>`;
+    renderReader(params,data);
     for(const v of data.votes){
       const {chamber,session,roll}=v;
       const card=document.createElement('article');
@@ -101,6 +107,15 @@ $('search').onsubmit=e=>{
     }
   });
 };
+function submitBill(c,input){
+  const found=input.value.toLowerCase().replace(/[.\s]/g,'').match(/^(hr|s|[hs](?:j|con)?res)([1-9]\d{0,4})$/);
+  input.setCustomValidity(found?'':'Enter a bill type and number, such as H.R. 82.');
+  if(!found) return input.reportValidity();
+  const [,kind,number]=found;
+  const hash='#bill/'+c+'/'+kind+'/'+number;
+  if(location.hash===hash) openBill(c,kind,number);
+  else location.hash=hash;
+}
 const prefixes={hr:'H.R.',s:'S.',hres:'H.Res.',sres:'S.Res.',hjres:'H.J.Res.',sjres:'S.J.Res.',hconres:'H.Con.Res.',sconres:'S.Con.Res.'};
 let feedTime=0, fetching=false;
 async function recentActions(){
@@ -129,9 +144,10 @@ async function recentActions(){
           <span class="openBill">${esc(bill)} · ${ordinal(r.c)} Congress →</span>`;
         button.onclick=()=>{
           $('term').value=r.c;
+          $('number').setCustomValidity('');
           $('number').value=bill;
           $('search').requestSubmit();
-          $('search').scrollIntoView({block:'start'});
+
         };
         target.append(button);
       }
@@ -260,7 +276,7 @@ function renderProfile(m){
         <strong>${esc(b.title||b.number)}</strong>
         <em class="${v.position==='Yea'?'yes':v.position==='Nay'?'no':''}">${esc(v.position)}</em> · ${esc(v.question||'Recorded motion')} ${b.votes.length>1?' · '+b.votes.length+' votes':''}${meaning(v.question,b.chamber)}</summary>
         ${b.votes.map(r=>`<article><b>${esc(r.position)}</b>${esc(r.date)} · ${esc(r.question)}${meaning(r.question,b.chamber)}<p>${esc(r.text)}</p>${r.url?`<a target="_blank" rel="noopener" href="${esc(r.url)}">Official roll call ↗</a>`:''}</article>`).join('')}
-        <button>Load bill summary</button> &nbsp; <a href="${esc(b.url)}" target="_blank" rel="noopener">Congress.gov ↗</a><p></p>`;
+        <a class="readerLink" href="#bill/${b.c}/${b.number.replace(/([A-Z]+)([0-9]+)/,(_,k,n)=>k.toLowerCase()+'/'+n)}">Read bill &amp; compare versions →</a> <button>Load bill summary</button> &nbsp; <a href="${esc(b.url)}" target="_blank" rel="noopener">Congress.gov ↗</a><p></p>`;
       d.querySelector('button').onclick=()=>{
         const [,kind,number]=b.number.match(/^([A-Z]+)(\d+)$/);
         load(d.lastElementChild,{c:b.c,kind:kind.toLowerCase(),number},data=>{
@@ -301,6 +317,12 @@ function renderProfile(m){
     }
   }
   draw();worker();worker();
+}
+$('lookup').innerHTML='<form id="readSearch">'+$('search').innerHTML.replace('id="term"','id="readTerm"').replace('id="number"','id="readNumber"').replace('Find votes','Read bill')+'</form>';
+for(let c=116;c>=93;c--) $('readTerm').add(new Option(ordinal(c),c));
+for(const [form,term,field] of [['search','term','number'],['readSearch','readTerm','readNumber']]){
+  $(field).oninput=()=>$(field).setCustomValidity('');
+  $(form).onsubmit=e=>{e.preventDefault();submitBill($(term).value,$(field))};
 }
 window.onhashchange=page;
 page();
