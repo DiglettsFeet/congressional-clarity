@@ -58,7 +58,7 @@ function renderReader(p,d){
   const cash=lines.filter(l=>/\$[\d]|appropriat|spending|funding|budget|million|billion|revenue/i.test(l));
   const timing=lines.filter(l=>/effective|takes? effect|appl(?:y|ies) (?:to|after|beginning)|expire|sunset|terminat|beginning (?:on|after)|no later than/i.test(l));
   const changes=lines.filter(l=>/current law|under existing|replac|repeal|eliminat|instead of|previously|increases? |decreases? |extends? |removes? /i.test(l));
-  const extracts=(name,items)=>`<h3>${name}</h3>${items.length?items.slice(0,4).map(l=>`<p>${esc(l)}</p>`).join(''):'<p>No matching sentence in this summary. Check the actual text.</p>'}`;
+  const extracts=(name,items)=>`<h3>${name}</h3>${items.length?items.slice(0,4).map(l=>`<p>${esc(l)}</p>`).join(''):'<p>N/A</p>'}`;
   t.innerHTML=`<div class="brief"><small>AT A GLANCE</small>
     <h3>${esc(status===d.latest?.text?(statusNote(d)||'Read the proposal'):status)}</h3>
     ${direct?quickRead(p,cut)+'<div>Summary version · '+esc(d.summaryDate)+' · '+linkOut(d.url+'/all-info','Source')+'</div>':'<p>No usable CRS summary is available. Check the original text below.</p>'}
