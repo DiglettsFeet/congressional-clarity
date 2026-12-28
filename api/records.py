@@ -1,4 +1,5 @@
 """Stateless Congressional Clarity API. Only fixed congressional data endpoints are reachable."""
+from datetime import datetime, timezone
 import csv
 import gzip
 import io
@@ -253,14 +254,21 @@ MILESTONES = [
 
 def recent():
     # API lists are ordered by record update. Re-sort by actual action date.
+    now = datetime.now(timezone.utc)
+    year = now.year - int(now < datetime(now.year,1,3,17,tzinfo=timezone.utc))
+    current = (year - 1789) // 2 + 1
     with ThreadPoolExecutor(2) as pool:
-        pages = list(pool.map(lambda offset: congress('bill', f'&offset={offset}'), [0, 250]))
+        pages = list(pool.map(lambda offset: congress(f'bill/{current}', f'&offset={offset}'), [0, 250]))
     items = {}
     for page in pages:
         for b in page.get('bills', []):
             action = b.get('latestAction') or {}
             date, text = action.get('actionDate'), action.get('text')
-            c, kind, number = b.get('congress'), str(b.get('type','')).lower(), str(b.get('number',''))
+            c, kind, number = b.get('congress',current), str(b.get('type') or b.get('billType','')).lower(), str(b.get('number') or b.get('billNumber',''))
+            if kind not in TYPES or not number.isdigit():
+                path = urlsplit(b.get('url','')).path.rstrip('/').split('/')
+                if len(path) >= 2:
+                    kind, number = path[-2].lower(), path[-1]
             if not (date and text and kind in TYPES and number.isdigit() and str(c).isdigit() and 117 <= int(c) <= 120):
                 continue
             stage = next((label for pattern,label in MILESTONES if re.match(pattern,text.strip(),re.I)), '')
@@ -272,7 +280,7 @@ def recent():
 
 
 def lookup(q):
-    if q.get('recent') == '1':
+    if q.get('recent') in ('1','current'):
         return recent()
     if re.fullmatch('[A-Z][0-9]{6}', q.get('member','')):
         if 'history' in q:

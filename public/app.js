@@ -110,7 +110,7 @@ async function recentActions(){
   const target=$('feed'), filter=$('activity'), more=$('more');
   filter.disabled=true;
   more.hidden=true;
-  await load(target,{recent:1},records=>{
+  await load(target,{recent:'current'},records=>{
     if(!records.length) throw Error('No recent actions available.');
 
     filter.disabled=false;
