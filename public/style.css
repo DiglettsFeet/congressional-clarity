@@ -56,3 +56,4 @@ td,th{padding:12px 6px;border-bottom:1px solid var(--line);text-align:left}
 #matches b{color:var(--ink)}
 #profile{overflow-wrap:anywhere}
 #people td:last-child{white-space:nowrap}
+.meaning{display:block;margin:6px 0 10px;color:var(--muted);font:normal 16px/1.5 system-ui,sans-serif;letter-spacing:normal;max-width:76ch}

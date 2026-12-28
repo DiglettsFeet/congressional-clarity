@@ -40,8 +40,13 @@ function table(columns, rows){
     '</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
 
-function rollCall(target, data){
-  target.innerHTML=`<h2>${esc(data.question)} · ${esc(data.result)}</h2>
+function meaning(question,chamber){
+  const explanation=explainVote(question,chamber);
+  return explanation ? '<span class="meaning">('+esc(explanation)+')</span>' : '';
+}
+
+function rollCall(target, data, chamber){
+  target.innerHTML=`<h2>${esc(data.question)} · ${esc(data.result)}</h2>${meaning(data.question,chamber)}
     <form><label>Filter by name<input type="search" placeholder="Member name"></label>
     <label>State<select><option value="">All states</option>${options}</select></label></form><div></div>`;
   const form=target.querySelector('form');
@@ -82,13 +87,13 @@ $('search').onsubmit=e=>{
       const {chamber,session,roll}=v;
       const card=document.createElement('article');
       card.innerHTML=`<small>${esc(chamber)} · ROLL ${esc(roll)} · ${esc(v.date)}</small>
-        <p>${esc(v.text)}</p><button>Show member votes</button> &nbsp; <a href="${esc(v.url)}">Official XML ↗</a><div hidden></div>`;
+        <p>${esc(v.text)}${meaning(v.text,chamber)}</p><button>Show member votes</button> &nbsp; <a href="${esc(v.url)}">Official XML ↗</a><div hidden></div>`;
       const button=card.querySelector('button'), panel=card.lastElementChild;
       button.onclick=()=>{
         panel.hidden=!panel.hidden;
         button.textContent=panel.hidden?'Show member votes':'Hide member votes';
         if(!panel.hidden && !panel.querySelector('form'))
-          load(panel,{c,chamber,session,roll},data=>rollCall(panel,data));
+          load(panel,{c,chamber,session,roll},data=>rollCall(panel,data,chamber));
       };
       target.append(card);
     }
@@ -207,8 +212,8 @@ function renderProfile(m){
       const v=b.votes.find(r=>/on (?:the )?passage|and pass\b|passage of/i.test(r.question))||b.votes[0];
       d.innerHTML=`<summary><small>${ordinal(b.c).toUpperCase()} · ${esc(b.chamber)} · ${esc(b.number.replace(/^(HR|S)(?=\d)/,x=>x==='HR'?'H.R. ':'S. '))} · ${esc(v.date)}</small>
         <strong>${esc(b.title||b.number)}</strong>
-        <em class="${v.position==='Yea'?'yes':v.position==='Nay'?'no':''}">${esc(v.position)}</em> · ${esc(v.question||'Recorded motion')} ${b.votes.length>1?' · '+b.votes.length+' votes':''}</summary>
-        ${b.votes.map(r=>`<article><b>${esc(r.position)}</b>${esc(r.date)} · ${esc(r.question)}<p>${esc(r.text)}</p>${r.url?`<a target="_blank" rel="noopener" href="${esc(r.url)}">Official roll call ↗</a>`:''}</article>`).join('')}
+        <em class="${v.position==='Yea'?'yes':v.position==='Nay'?'no':''}">${esc(v.position)}</em> · ${esc(v.question||'Recorded motion')} ${b.votes.length>1?' · '+b.votes.length+' votes':''}${meaning(v.question,b.chamber)}</summary>
+        ${b.votes.map(r=>`<article><b>${esc(r.position)}</b>${esc(r.date)} · ${esc(r.question)}${meaning(r.question,b.chamber)}<p>${esc(r.text)}</p>${r.url?`<a target="_blank" rel="noopener" href="${esc(r.url)}">Official roll call ↗</a>`:''}</article>`).join('')}
         <button>Load bill summary</button> &nbsp; <a href="${esc(b.url)}" target="_blank" rel="noopener">Congress.gov ↗</a><p></p>`;
       d.querySelector('button').onclick=()=>{
         const [,kind,number]=b.number.match(/^([A-Z]+)(\d+)$/);
