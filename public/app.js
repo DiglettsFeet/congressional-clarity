@@ -20,7 +20,7 @@ function page(){
       $('readTerm').value=c;
       $('readNumber').value=prefixes[kind]+' '+number;
       openBill(c,kind,number);
-    }else $('results').replaceChildren();
+    }else { $('results').token=null; $('results').replaceChildren(); }
   }
   if(current==='bills') recentActions();
   if(match){
@@ -55,7 +55,8 @@ function table(columns, rows){
 
 function meaning(question,chamber){
   const explanation=explainVote(question,chamber);
-  return explanation ? '<span class="meaning">('+esc(explanation)+')</span>' : '';
+  if(!explanation)return '';
+  return '<span class="meaning">('+esc(explanation)+')</span>';
 }
 
 function rollCall(target, data, chamber){

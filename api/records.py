@@ -306,7 +306,8 @@ def browse(c, kind, page):
 
 def overview(info):
     sponsors = info.get('sponsors') or []
-    return dict(introduced=info.get('introducedDate'), sponsor=sponsors[0].get('fullName') if sponsors else '',
+    return dict(introduced=info.get('introducedDate'), sponsorParty=sponsors[0].get('party') if sponsors else None,
+                sponsor=sponsors[0].get('fullName') if sponsors else '',
                 cosponsors=(info.get('cosponsors') or {}).get('count'),
                 laws=[str(x.get('number','')) for x in info.get('laws') or []],
                 estimates=[{'title':e.get('title') or 'Cost estimate','date':e.get('pubDate'),'url':e['url']}
@@ -415,6 +416,10 @@ def lookup(q):
             return versions(path)
         if view == 'text':
             return document(c,kind,number,q['code'])
+        if view == 'review':
+            info = congress(path)['bill']
+            timeline,votes = actions(path,c)
+            return dict(**overview(info),timeline=timeline,votes=votes)
         if view == 'support':
             return support(path)
         if view == 'references':

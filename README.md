@@ -27,3 +27,19 @@ Visit http://127.0.0.1:8000 and press Ctrl+C in the terminal to stop. If the env
 The Python standard library handler in api/records.py requests Congress.gov bill details, summaries and action pages, then pulls the selected roll call from the House Clerk or Senate. Successful responses allow 15 minutes of shared caching. There is no database or scheduled sync. The homepage sorts the latest actions from two pages of 250 updated measures by action date. Major actions are identified from the action wording. This is a sample of recent activity, not a full event log.
 
 Recorded votes include procedural votes and amendments. Read the question and action text before treating a vote as final passage. Member names reflect the source at vote time. Profiles load published UCLA Voteview records on demand for each term, keyed by Bioguide ID and chamber. Votes are grouped by Congress and measure, excluding absences and votes with no associated bill or resolution. Issue filters combine CRS tags with keywords on motion descriptions and may miss or misclassify legislation. The main bill form starts with the 117th Congress. The 120th option is for 2027–28. Senate XML may be inaccessible from some hosts. The official link remains available if retrieval fails.
+
+## Bill reader, lessons and transparency
+
+Open #bill/118/hr/82 for an example, #learn for the searchable lessons and simulations, or #transparency for the explorer. Bill, committee, cosponsor, amendment, version and related-measure records come from Congress.gov. Official text is fetched on demand from GovInfo using a validated BILLS package identifier. No additional API credential is required.
+
+Quick reads select sentences and simplify common phrases. The 118th Congress H.R. 82 guide is written specifically for that bill. The reader flags candidate sections and funding language using keywords. It cannot compute net costs, identify intent or reconcile payments with enacted funding. A linked CBO estimate may cover another version.
+
+The explorer loads 250 bills per batch. Stalled and expired candidates use the latest action. Review checks up to ten candidates for cosponsors and recorded votes and may require several API requests per bill. Non-recorded procedures can still have occurred. For cross-Congress comparisons, title matching ignores years and punctuation and the text tool compares normalized paragraphs. Neither proves legislative ancestry. Versions without a date are omitted from vote timing calculations. Very large text responses use original source links.
+
+Run the tests with Python and Node.js.
+
+```sh
+python -m unittest
+node test_explain.js
+node test_reader.js
+```

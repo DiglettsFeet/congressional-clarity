@@ -15,7 +15,7 @@ function statusNote(d){
   if(/referred to|read twice and referred/i.test(x))return 'A committee received the proposal for review. That step alone does not approve it.';
   if(/ordered to be reported/i.test(x))return 'A committee agreed to send the measure forward for consideration by the chamber.';
   if(/presented to president/i.test(x))return 'Both chambers agreed on a text and sent it to the president.';
-  if(/held at the desk|received in (the )?(house|senate)/i.test(x))return 'The other chamber received the proposal. It still needs to decide what to do with it.';
+  if(/held at the desk|received in (the )?(house|senate)/i.test(x))return 'The other chamber received the proposal. This step alone does not pass it.';
   if(/passed (the )?(house|senate)/i.test(x))return 'One chamber approved this version. Both must agree on identical language before it can go to the president.';
   return '';
 }
@@ -49,8 +49,9 @@ function renderReader(p,d){
   const status=outcome(p,d);
   const actions=d.timeline;
   const other=actions.filter(a=>/voice vote|without objection|unanimous consent|without a recorded vote/i.test(a.text)&&!a.recorded);
-  const group=actions.filter(a=>/passed (?:the )?(?:house|senate)|passed\/agreed|referred to|ordered to be reported|presented to president|became (?:public|private) law|vetoed|on passage |concurred in|signed by|agreed to in (house|senate)/i.test(a.text));
+  const group=actions.filter(a=>/^(?:passed (?:the )?(?:house|senate)|passed\/agreed|referred to|ordered to be reported|presented to president|became (?:public|private) law|vetoed|on passage |signed by|agreed to in (house|senate)|on motion to suspend the rules and pass|(?:house|senate) (?:concurred|agreed)|received in (?:house|senate))/i.test(a.text));
   const unique=[...new Map(group.map(a=>[a.date+a.text.slice(0,35),a])).values()].reverse();
+  const milestones=unique.length>6?[...unique.slice(0,2),...unique.slice(-4)]:unique;
   const terms=relatedTerms(actions.map(a=>a.text).join(' '));
   const event=a=>`<li><time>${esc(a.date)}</time> ${esc(a.text)}${meaning(a.text)}</li>`;
   const people=lines.filter(l=>/people|individual|famil|worker|beneficiar|employee|recipient|veteran|student|eligible|resident|employer|retire|taxpayer|business|agency|tribe|state[s]? (?:that|may|must)/i.test(l));
@@ -72,14 +73,16 @@ function renderReader(p,d){
     <details><summary>Full official summary ${esc(d.summaryDate)}</summary><p>${esc(summary||'No published summary found.')}</p></details>
     <details id="versions"><summary>Read the text, explore provisions &amp; compare versions</summary><div></div></details>
     <details id="refs"><summary>Committees, amendments &amp; related bills</summary><div></div></details>
+    ${['hr','s'].includes(p.kind)&&p.c>=117?'<details id="relatives"></details>':''}
     <details id="support"><summary>Cosponsors by party</summary><div></div></details>
     <h2>Legislative progress</h2>
     <ol class="steps"><li><time>${esc(d.introduced||'Date unknown')}</time> Introduced</li>
-    ${unique.slice(-6).map(event).join('')}${d.latest&&!unique.some(a=>a.text===d.latest.text)?event({date:d.latest.actionDate,text:d.latest.text}):''}</ol>
+    ${milestones.map(event).join('')}${d.latest&&!milestones.some(a=>a.text===d.latest.text)?event({date:d.latest.actionDate,text:d.latest.text}):''}</ol>
     <details><summary>Full action history (${actions.length})</summary><ol class="steps">${actions.map(event).join('')}</ol></details>
     <details><summary>Voice votes and consent actions (${other.length})</summary>
     <p>These entries mention consent or a vote without individual names. They may concern procedure. We can’t infer how each member voted.</p><ol class="steps">${other.map(event).join('')}</ol></details>
     <p class="links">${linkOut(d.url+'/all-actions','All actions')} ${linkOut(d.url+'/text','Official text')} <a href="#transparency">Compare with another bill →</a></p>`;
+  findRelatives(p,d);
   lazy('support',p,'support',(box,counts)=>{
     box.innerHTML=Object.keys(counts).length?table(['Party','Active cosponsors'],Object.entries(counts).map(([k,n])=>[esc(({R:'Republican',D:'Democratic',I:'Independent'})[k]||k),n])):'No cosponsors listed.';
     box.innerHTML+='<p>A cosponsor can still vote against a later version.</p>';
@@ -95,11 +98,24 @@ function renderReader(p,d){
 }
 
 function versionPanel(box,p,d,rows){
-  const versions=rows.filter(v=>v.code).sort((a,b)=>a.date.localeCompare(b.date));
+  const versions=rows.filter(v=>v.code).sort(versionOrder);
   const label=v=>[v.date,v.label].filter(Boolean).join(' · ');
   const choices=versions.map((v,i)=>`<option value="${i}">${esc(label(v))}</option>`).join('');
   box.innerHTML=`<h3>Official versions</h3>${rows.map(v=>`<p>${linkOut(v.url,label(v))}</p>`).join('')||'No versions returned.'}`;
   if(!versions.length)return;
+  const windows=versions.filter(v=>v.date&&v.code!=='enr').map(v=>{
+    const next=d.votes.filter(r=>r.date>=v.date).at(-1);
+    if(!next)return null;
+    const gap=days(next.date,v.date);
+    return [esc(label(v)),esc(next.date)+' · '+esc(next.chamber)+' '+next.roll,gap===0?'Same day':gap+' day'+(gap===1?'':'s')];
+  }).filter(Boolean);
+  if(windows.length){
+    box.innerHTML+=`<details><summary>How close were text dates to recorded votes?</summary>
+      <p>Each row uses the next recorded vote on or after the listed date, including procedural votes. A short gap is a reason to compare the text. It does not prove when the version was released, which version members voted on or how long they had to read it.</p>
+      <div class="scroll">${table(['Version date','Next vote','Gap'],windows)}</div></details>`;
+  }
+
+
   box.innerHTML+=`<div class="filters"><label>Read version<select>${choices}</select></label><label>Compare against<select><option value="">No comparison</option>${choices}</select></label><button>Read selected text</button></div><div aria-live="polite"></div>`;
   const [end,start]=box.querySelectorAll('select');
   end.value=versions.length-1;
@@ -187,6 +203,7 @@ function inspectText(box,text){
   <details><summary>Read full version</summary><pre></pre></details>`;
   const [info,list]=[panel.querySelectorAll('p')[1],panel.querySelector('.scroll')];
   const filter=panel.querySelector('select'),input=panel.querySelector('input'),more=panel.querySelector('button');
+  panel.insertAdjacentHTML('beforeend',fundingPanel(text));
   const pieces=chunks.map((s,i)=>({s,i,plain:s.replace(/\s+/g,' ').trim()}));
   let page=1;
   function show(){
@@ -202,5 +219,67 @@ function inspectText(box,text){
   }
   filter.onchange=input.oninput=()=>{page=1;show()};more.onclick=()=>{page++;show()};
   panel.querySelector('pre').textContent=text;show();box.append(panel);
+}
+
+
+function versionOrder(a,b){
+  // Congress.gov frequently omits the date of the enrolled version.
+  return Number(a.code==='enr')-Number(b.code==='enr') || a.date.localeCompare(b.date);
+}
+
+function normalizedTitle(title){
+  return title.toLowerCase().replace(/\b(of |for )?20\d\d\b/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function findRelatives(p,d){
+  const node=$('relatives');
+  if(!node)return;
+  const normalized=normalizedTitle(d.title);
+  const chamber=p.kind==='hr'?'s':'hr';
+  const targets=[{c:+p.c,kind:chamber},...[+p.c-1,+p.c+1].filter(c=>c>=117&&c<=d.current).map(c=>({c,kind:p.kind}))];
+  let page=0, found=0, checked=0;
+  const seen=new Set();
+  node.innerHTML=`<summary>Find possible companions and reintroductions</summary>
+    <p>Compare titles with the other chamber in this Congress and the same chamber in adjacent Congresses since the 117th. A title match is a lead. Check both texts before concluding that a bill returned.</p>
+    <button>Check titles</button><p role="status"></p><div></div>`;
+  const button=node.querySelector('button'),summary=node.querySelector('[role=status]');
+  button.onclick=async()=>{
+    button.disabled=true;summary.textContent='Checking titles…';
+    const results=await Promise.allSettled(targets.map(t=>apiData({...t,browse:page})));
+    const failed=results.some(r=>r.status!=='fulfilled');
+    for(const [i,r] of results.entries()){
+      if(r.status!=='fulfilled')continue;
+      for(const row of r.value.items){
+        const t=targets[i],id=[t.c,t.kind,row.number].join('/');
+        if(seen.has(id))continue;
+        seen.add(id);checked++;
+        if(normalized && normalizedTitle(row.title)===normalized){
+          found++;
+          node.lastElementChild.insertAdjacentHTML('beforeend',`<p>${ordinal(t.c)} · ${billLink({...t,number:row.number})} · ${esc(row.title)}</p>`);
+        }
+      }
+    }
+    summary.textContent=`${found} matching titles in ${checked} bills checked. Years and punctuation are ignored. ${failed?'Some records could not load. Retry this batch.':''}`;
+    if(!failed)page++;
+    button.hidden=!failed&&results.every(r=>!r.value.more);
+    button.textContent=failed?'Retry':'Check next batch';button.disabled=false;
+  };
+}
+
+function fundingPanel(text){
+  const rows=paragraphs(text).filter(t=>/appropriat/i.test(t) && /\$[0-9]|million|billion|such sums/i.test(t));
+  if(!rows.length)return '';
+  const authorizes=[],allocates=[],unclear=[];
+  for(const s of rows){
+    if(/authorized to be appropriated|authorization of appropriations/i.test(s))authorizes.push(s);
+    else if(/hereby appropriated|there (?:is|are) appropriated/i.test(s))allocates.push(s);
+    else unclear.push(s);
+  }
+  function group(title,list){
+    return `<details><summary>${title} (${list.length})</summary><div class="scroll">${list.map(t=>'<p>'+esc(t)+'</p>').join('')||'No matching paragraphs.'}</div></details>`;
+  }
+  return `<h3>Follow the funding</h3>
+    <p>These phrases can point to different stages of funding. Check the program, year and conditions before comparing amounts. Proposed amounts may change. Actual payments require separate spending records.</p>
+    ${group('Possible authorizations',authorizes)}${group('Possible appropriations',allocates)}${group('Other funding references',unclear)}
+    <p class="links"><a href="#learn/appropriation">How funding works</a><a href="https://www.usaspending.gov/search" target="_blank" rel="noopener">Search federal spending ↗</a></p>`;
 }
 

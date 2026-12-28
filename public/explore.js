@@ -29,7 +29,7 @@ function explorer(){
     <div id="review" hidden><h3>Check support and votes</h3>
     <p>Check up to ten matching bills at a time. Only checked bills appear when one of these filters is active. A voice vote may still have occurred.</p>
     <div class="filters"><label>Minimum cosponsors<select id="minimum"><option value="0">Any number</option><option value="100">100 or more</option><option value="half">Sponsor + cosponsors exceed half the chamber</option></select></label>
-    <label><input id="biparty" type="checkbox"> Both major parties</label>
+    <label><input id="biparty" type="checkbox"> Sponsor group includes D and R</label>
     <label><input id="unvoted" type="checkbox"> No recorded floor vote</label>
     <button id="inspect">Check next 10</button></div><p id="verified" role="status"></p></div>
     <div id="found"></div><div class="links"><button id="moreResults" hidden>Show more matches</button><button id="nextBatch" hidden>Load next 250 bills</button></div>`;
@@ -80,7 +80,7 @@ function explorer(){
       const duration=info?.introduced?days(r.date,info.introduced):null;
       return `<article><small>${ordinal(c)} · ${prefixes[kind]} ${r.number} · ${esc(r.date)}${c===congressNow()?' · '+r.days+' days ago':''}</small>
       <h3>${billLink({c,kind,number:r.number},r.title||'Read the bill')}</h3><p>${esc(r.action)}</p>
-      ${info?`<p>${esc(info.sponsor)} · ${info.cosponsors??'Unknown'} cosponsors ${counts?'('+counts+')':''} · ${info.votes.length} recorded floor votes</p>
+      ${info?`<p>${esc(info.sponsor)} · ${info.cosponsors??'Unknown'} cosponsors ${counts?' · Including sponsor ('+counts+')':''} · ${info.votes.length} recorded floor votes</p>
         <p>${duration===null?'':'Introduced '+esc(info.introduced)+' · '+duration+' days from introduction to last listed action.'} ${info.timeline.some(a=>/voice vote|unanimous consent|without objection/i.test(a.text))?'Voice or consent action found.':''}</p>`:''}
       ${r.error?'<p>Some details could not be checked.</p>':''}<button class="minor" data-pair="${r.number}">Compare with another bill</button></article>`;
     }).join('')||(reading?'':'<p>No matches in these results. Check more bills, load another batch or adjust the filters.</p>');
@@ -106,15 +106,16 @@ function explorer(){
   }
   $('inspect').onclick=async()=>{
     const id=run;
-    const queue=candidates().filter(r=>!r.check).slice(0,10);
+    const queue=candidates().filter(r=>!r.check).sort((a,b)=>Number(!!a.error)-Number(!!b.error)).slice(0,10);
     checking=true;draw();
     async function worker(){
       while(queue.length&&id===run&& !$('transparency').hidden){
         const row=queue.shift(),p={c,kind,number:row.number};
         try{
           row.error=false;
-          const check=await apiData(p);
+          const check=await apiData({...p,view:'review'});
           row.parties=check.cosponsors?await apiData({...p,view:'support'}):{};
+          if(check.sponsorParty)row.parties[check.sponsorParty]=(row.parties[check.sponsorParty]||0)+1;
           row.check=check;
         }catch{row.error=true}
         if(id===run)draw();
@@ -142,7 +143,7 @@ async function comparePair(fields){
   try{
     const data=await Promise.all(pair.map(async p=>{
       const versions=await apiData({...p,view:'versions'});
-      const v=versions.filter(r=>r.code).sort((a,b)=>b.date.localeCompare(a.date))[0];
+      const v=versions.filter(r=>r.code).sort(versionOrder).at(-1);
       if(!v)throw Error('No comparable text found for '+prefixes[p.kind]+' '+p.number+'.');
       return {...await apiData({...p,view:'text',code:v.code}),v};
     }));

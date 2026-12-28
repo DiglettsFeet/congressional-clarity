@@ -25,7 +25,7 @@ const lessons={
   'Reading a vote':[
     ['Yea, Nay, Present and Not Voting','Yea or Aye means yes on this question. Nay or No means no. Present records attendance without choosing a side. Not Voting records no vote and does not explain why.'],
     ['Roll call, voice vote and unanimous consent','A roll call records individual positions. A voice vote uses spoken responses. Unanimous consent lets the chamber act if no one objects. The last two methods do not establish how every member would have voted.'],
-    ['Recommit','A yes vote sends the measure back to committee. That can delay or stop passage. If there are instructions, read them to see what changes or further action the motion calls for.'],
+    ['Motion to recommit','A yes vote sends the measure back to committee. That can delay or stop passage. If there are instructions, read them to see what changes or further action the motion calls for.'],
     ['Motion to table','A yes vote sets the pending proposal aside and usually defeats it. If the proposal was an amendment, voting to table it generally blocks that change.'],
     ['Cloture and filibuster','A filibuster delays or blocks Senate action through extended debate or other tactics. Cloture limits debate. On most legislation it takes three fifths of senators duly chosen and sworn, usually 60. The final vote is a separate question.'],
     ['Suspension of the rules','The House can fast-track a measure with limited debate and no floor amendments. It requires two thirds of those voting yes or no, with a quorum present.'],
