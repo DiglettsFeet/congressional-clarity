@@ -57,3 +57,17 @@ td,th{padding:12px 6px;border-bottom:1px solid var(--line);text-align:left}
 #profile{overflow-wrap:anywhere}
 #people td:last-child{white-space:nowrap}
 .meaning{display:block;margin:6px 0 10px;color:var(--muted);font:normal 16px/1.5 system-ui,sans-serif;letter-spacing:normal;max-width:76ch}
+.guide{margin-top:28px;padding:clamp(18px,3vw,32px);border:1px solid var(--line);background:white;border-radius:12px}
+.guide h2{margin:0;font-size:clamp(25px,3vw,32px)}
+.guide p{max-width:none;font-size:16px;margin:10px 0 18px}
+.guide dl{margin:0 0 14px;display:grid;grid-template-columns:max-content 1fr}
+.guide dt,.guide dd{border-top:1px solid var(--line);padding:13px 0}
+.guide dt{font-weight:700;padding-right:28px}
+.guide dd{margin:0;color:var(--muted)}
+.guide b{float:none;font-size:inherit}
+.guide a{font-size:14px}
+@media(max-width:700px){
+  .guide dl{display:block}
+  .guide dt{padding:14px 0 3px}
+  .guide dd{border:0;padding-top:0}
+}

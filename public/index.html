@@ -10,11 +10,26 @@
 <section id="bills">
 <div class="hero"><small>U.S. CONGRESS &nbsp; / &nbsp; ROLL CALLS</small>
 <h1>How did Congress vote?</h1>
-<p>Find a bill, choose a floor vote and see where each member stood.</p>
+<p>Find a bill or resolution, choose a floor vote and see where each member stood.</p>
 <form id="search"><label>Congress<select id="term"><option value="119">119th · 2025–26</option><option value="118">118th · 2023–24</option><option value="117">117th · 2021–22</option><option value="120">120th · 2027–28</option></select></label>
-<label>Bill number<input id="number" placeholder="e.g. H.R. 82" required maxlength="25"></label>
+<label>Bill or resolution number<input id="number" placeholder="e.g. H.R. 82" required maxlength="25"></label>
 <button>Find votes &nbsp; →</button></form></div>
 <div id="results" aria-live="polite"></div>
+<aside class="guide" aria-labelledby="guide-heading">
+<h2 id="guide-heading">Which proposals can become law?</h2>
+<p>The first letter tells you where a proposal started. H means House and S means Senate. Check the bill’s history to see whether it became law.</p>
+<dl>
+<dt>H.R. &nbsp;·&nbsp; S.</dt>
+<dd><b>Bills can become federal law.</b> Both chambers must pass the same text before it goes to the president. H.R. stands for House of Representatives.</dd>
+<dt>H.Res. &nbsp;·&nbsp; S.Res.</dt>
+<dd><b>Simple resolutions apply to one chamber.</b> The House or Senate can set its own rules or express an opinion. These resolutions cannot become federal law.</dd>
+<dt>H.J.Res. &nbsp;·&nbsp; S.J.Res.</dt>
+<dd><b>Joint resolutions can become federal law</b> just like bills. A proposed constitutional amendment is the exception. It goes to the states for ratification and skips the president.</dd>
+<dt>H.Con.Res. &nbsp;·&nbsp; S.Con.Res.</dt>
+<dd><b>Concurrent resolutions involve both chambers.</b> They can set a shared budget plan or express Congress’s views. They cannot become federal law.</dd>
+</dl>
+<a href="https://www.house.gov/the-house-explained/the-legislative-process/bills-resolutions">House guide to bills and resolutions ↗</a>
+</aside>
 <div id="examples"><h2>Explore selected bills</h2>
 <div class="grid">
 <button data-id="119,S. 5"><small>IMMIGRATION</small><strong>Laken Riley Act</strong>S. 5 &nbsp; · &nbsp; 119th Congress <b>↗</b></button>
