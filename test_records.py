@@ -34,5 +34,38 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(result['votes']),1)
         self.assertEqual(api.call_count,4)
 
+    @patch.dict('os.environ', {'CONGRESS_API_KEY': '  "sample-key"  '})
+    @patch.object(records, 'fetch')
+    def test_georgia(self, fetch):
+        fetch.return_value = b'{"members":[{"name":"Sample","bioguideId":"A000000","partyName":"Independent","terms":{"item":[{"chamber":"Senate"}]}}]}'
+        self.assertEqual(records.lookup({'state':'GA'})[0]['chamber'], 'Senate')
+        fetch.assert_called_once_with('https://api.congress.gov/v3/member/GA?format=json&limit=250&currentMember=true',
+                                      {'X-Api-Key':'sample-key','Accept':'application/json'})
+
+    @patch.dict('os.environ', {'CONGRESS_API_KEY':'sample-key'})
+    @patch.object(records, 'fetch')
+    def test_missing_header(self, fetch):
+        fetch.side_effect = [self.denial(b'{"error":{"code":"API_KEY_MISSING"}}'), b'{"members":[]}']
+        self.assertEqual(records.lookup({'state':'GA'}), [])
+        self.assertTrue(fetch.call_args.args[0].endswith('&api_key=sample-key'))
+
+    @staticmethod
+    def denial(body):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        return HTTPError('https://example.org',403,'Forbidden',{},BytesIO(body))
+
+    @patch.dict('os.environ', {'CONGRESS_API_KEY':'sample-key'})
+    @patch.object(records, 'fetch')
+    def test_denials(self, fetch):
+        for body, expected in [(b'{"error":{"code":"API_KEY_INVALID","message":"sample-key"}}','invalid'),
+                               (b'{"error":{"code":"API_KEY_UNVERIFIED"}}','registration email'),
+                               (b'<html>sample-key</html>', 'No specific key error')]:
+            fetch.side_effect = self.denial(body)
+            with self.assertRaisesRegex(RuntimeError,expected) as error:
+                records.lookup({'state':'GA'})
+            self.assertNotIn('sample-key',str(error.exception))
+        self.assertEqual(fetch.call_count,3)
+
 if __name__=='__main__':
     unittest.main()

@@ -6,7 +6,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlsplit, urlencode
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 
@@ -16,17 +16,57 @@ TYPES = dict(hr='house-bill', s='senate-bill', hjres='house-joint-resolution',
 
 
 def fetch(url, headers=None):
-    with urlopen(Request(url, headers=headers or {}), timeout=9) as response:
+    request = Request(url, headers={'User-Agent': 'CongressionalClarity/1.0 (+https://congressional-clarity.vercel.app)'})
+    for name, value in (headers or {}).items():
+        request.add_unredirected_header(name, value)
+    with urlopen(request, timeout=9) as response:
         return response.read()
 
 
+KEY_ERRORS = {
+    'API_KEY_INVALID': 'Congress.gov rejected the key as invalid. Check the production key and redeploy.',
+    'API_KEY_DISABLED': 'Congress.gov says the API key is disabled.',
+    'API_KEY_UNAUTHORIZED': 'The API key is not authorized for Congress.gov.',
+    'API_KEY_UNVERIFIED': 'Verify the API key using the registration email.',
+    'API_KEY_MISSING': 'Congress.gov did not receive the API key.',
+}
+
+
+def denial_code(exc):
+    # Do not echo the upstream body or request URL. Both can contain credentials.
+    with exc:
+        body = exc.read(8192)
+    try:
+        code = json.loads(body)['error']['code']
+        return code if isinstance(code, str) else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def congress(path, query=''):
-    key = os.environ.get('CONGRESS_API_KEY')
+    key = os.environ.get('CONGRESS_API_KEY', '').strip()
+    if len(key) >= 2 and key[0] == key[-1] and key[0] in ("'", '"'):
+        key = key[1:-1].strip()
     if not key:
         raise RuntimeError('Set CONGRESS_API_KEY on the server to enable live searches.')
-    raw = fetch(f'https://api.congress.gov/v3/{path}?format=json&limit=250{query}',
-                {'X-Api-Key': key})
-    return json.loads(raw)
+    if not key.isascii() or not key.isprintable() or ' ' in key:
+        raise RuntimeError('Check CONGRESS_API_KEY for extra characters, then redeploy.')
+    url = f'https://api.congress.gov/v3/{path}?format=json&limit=250{query}'
+    for use_header in (True, False):
+        try:
+            if use_header:
+                raw = fetch(url, {'X-Api-Key': key, 'Accept': 'application/json'})
+            else:
+                raw = fetch(url + '&' + urlencode({'api_key': key}))
+            return json.loads(raw)
+        except HTTPError as exc:
+            if exc.code not in (401, 403):
+                raise
+            code = denial_code(exc)
+            if use_header and code == 'API_KEY_MISSING':
+                continue
+            message = KEY_ERRORS.get(code, f'Congress.gov denied the server request (HTTP {exc.code}). No specific key error was returned.')
+            raise RuntimeError(message) from None
 
 
 def source(chamber, c, session, roll):
@@ -82,7 +122,7 @@ def bill(c, kind, number):
         try:
             items = congress(path + '/summaries')['summaries']
             summary = max(items, key=lambda x:x.get('updateDate',''), default={})
-        except (OSError, KeyError, ValueError):
+        except (OSError, KeyError, ValueError, RuntimeError):
             summary = {'text':'Summary temporarily unavailable.'}
         votes = pending.result()
     return dict(title=info['title'], topic=(info.get('policyArea') or {}).get('name'),
@@ -93,8 +133,7 @@ def bill(c, kind, number):
 
 def lookup(q):
     if re.fullmatch('[A-Z]{2}', q.get('state','')):
-        current = congress('congress/current')['congress']['number']
-        members = congress(f'member/congress/{current}/'+q['state'], '&currentMember=true')['members']
+        members = congress("member/" + q["state"], "&currentMember=true")["members"]
         return [dict(name=m['name'], party=m['partyName'], district=m.get('district'),
                      chamber=m['terms']['item'][-1]['chamber'], id=m['bioguideId'])
                 for m in members]
@@ -119,7 +158,7 @@ class handler(BaseHTTPRequestHandler):
             status = 502
             result = {'error':{404:'No matching record. Check the Congress and number.',
                                429:'Request limit reached. Try again later.',
-                               403:'Source denied access. Check the server key or open the official record.'
+                               403:'The chamber denied access to the roll call. Open the official XML link.'
                                }.get(exc.code,'Government data service unavailable. Try again.')}
         except RuntimeError as exc:
             status, result = 503, {'error':str(exc)}
