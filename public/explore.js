@@ -11,32 +11,36 @@ function matchesView(row,mode,gap){
 function explorer(){
   if($('browseForm'))return;
   const terms=pastTerms().map(c=>`<option value="${c}">${ordinal(c)} · ${1787+2*c}–${1788+2*c}</option>`).join('');
-  $('transparency').innerHTML=`<small>TRANSPARENCY</small><h1>What happened to a bill?</h1>
-    <p>Look for bills that stopped moving or expired. Compare proposals to see where their language appeared again.</p>
+  $('transparency').innerHTML=`<small>TRANSPARENCY</small><h1>Find a bill</h1>
+    <p>Search by title or bill number. Choose a status to see which bills stopped moving or reached the other chamber.</p>
     <details id="pair"><summary>Compare bills across Congresses and chambers</summary>
     <p>Choose a pair to look for reused provisions, companion bills or language carried into a larger bill. Try two versions of the Social Security Fairness Act.</p>
     <form class="filters" id="pairForm">${['Earlier','Later'].map((name,i)=>`<label>${name} Congress<select>${terms}</select></label><label>${name} bill<input required value="H.R. 82"></label>`).join('')}<button>Compare bills</button></form>
     <div id="pairResults" aria-live="polite"></div></details>
-    <h2>Explore legislation</h2>
-    <form class="filters" id="browseForm">
-      <label>View<select id="mode"><option value="quiet">Stalled bills</option><option value="ended">Legislative graveyard</option><option value="sent">Between chambers</option><option value="consent">Voice or consent actions</option><option value="all">All bills</option></select></label>
+    <form id="browseForm">
+      <label style="flex:auto">Bill title or number<input type="search" id="findTitle" placeholder="Infrastructure or H.R. 82"></label>
       <label>Congress<select id="browseTerm">${terms}</select></label>
-      <label>Origin<select id="origin"><option value="hr">House</option><option value="s">Senate</option></select></label>
-      <label>Days without action<select id="gap"><option>90</option><option>180</option><option>365</option></select></label>
-      <label>Title or number<input type="search" id="findTitle" placeholder="Filter loaded bills"></label>
+      <label>Introduced in<select id="origin"><option value="hr">House</option><option value="s">Senate</option></select></label>
       <button>Search</button></form>
-    <p id="scopeNote"></p><p id="scan" role="status"></p>
-    <div id="review" hidden><h3>Check support and votes</h3>
+    <div class="filters" style="margin-top:16px;max-width:540px">
+      <label>Status or action<select id="mode"><option value="all">All bills</option><option value="quiet">Stalled bills</option><option value="ended">Expired without becoming law</option><option value="sent">Between chambers</option><option value="consent">Voice or consent actions</option></select></label>
+      <label>Days without action<select id="gap"><option>90</option><option>180</option><option>365</option></select></label>
+    </div>
+    <p id="scopeNote"></p>
+    <details id="review" hidden><summary>Filter by cosponsors or recorded votes</summary>
     <p>Check up to ten matching bills at a time. Only checked bills appear when one of these filters is active. A voice vote may still have occurred.</p>
     <div class="filters"><label>Minimum cosponsors<select id="minimum"><option value="0">Any number</option><option value="100">100 or more</option><option value="half">Sponsor + cosponsors exceed half the chamber</option></select></label>
     <label><input id="biparty" type="checkbox"> Sponsor group includes D and R</label>
     <label><input id="unvoted" type="checkbox"> No recorded floor vote</label>
-    <button id="inspect">Check next 10</button></div><p id="verified" role="status"></p></div>
-    <div id="found"></div><div class="links"><button id="moreResults" hidden>Show more matches</button><button id="nextBatch" hidden>Load next 250 bills</button></div>`;
+    <button id="inspect">Check next 10</button></div><p id="verified" role="status"></p></details>
+    <div class="links"><p id="scan" role="status"></p><button class="minor" id="pauseScan" hidden>Pause search</button></div>
+    <div id="found"></div><button id="moreResults" hidden>Show more results</button>`;
   const fields=$('pairForm').elements;
   fields[0].value='117';fields[2].value='118';
   $('pairForm').onsubmit=e=>{e.preventDefault();comparePair(fields)};
   let rows=[],page=0,limit=12,c,kind,hasMore=false,reading=false,checking=false,run=0;
+  let query='',paused=false,failure='',target=12;
+  const seen=new Set();
   function configure(){
     const mode=$('mode').value;
     const choices=$('browseTerm');
@@ -48,13 +52,16 @@ function explorer(){
       ended:'Bills from a finished Congress with no enactment in the latest action. Language may have become law in another measure.',
       sent:'The latest action suggests movement between chambers. Open the timeline to check how far it got.',
       consent:'Latest actions mentioning voice votes, unanimous consent or no objection. These can be procedural steps.',
-      all:'Browse bills in order of record update. Search by title or number within the loaded records.'
+      all:'Leave the search blank to browse bills by most recent update.'
     })[mode];
   }
+  const billNumber=value=>value.replace(/[.\s]/g,'').match(/^(hr|s)?([1-9]\d*)$/i);
+  const exactMatch=()=>seen.has(billNumber(query)?.[2]);
   function candidates(){
-    const q=$('findTitle').value.trim().toLowerCase();
+    const q=query.toLowerCase();
+    const number=billNumber(q);
     return rows.filter(r=>matchesView(r,$('mode').value,+$('gap').value)&&
-      (r.title.toLowerCase().includes(q)||r.number===q.replace(/^(h\.?r\.?|s\.?)\s*/,'')||r.action.toLowerCase().includes(q)));
+      (number ? (!number[1]||number[1]===kind)&&r.number===number[2] : r.title.toLowerCase().includes(q)));
   }
   function draw(){
     const list=candidates();
@@ -67,14 +74,22 @@ function explorer(){
       if(bi&&!(r.parties?.D&&r.parties?.R))return false;
       return true;
     });
-    $('scan').textContent=`${rows.length} bills loaded · ${list.length} candidates · ${valid.length} shown by filters${reading?' · Loading…':hasMore?' · More batches available':''}`;
-    $('review').hidden=!list.length;
+    const active=min!=='0'||bi||noRoll;
+    const count=valid.length;
+    const label=query?' for “'+query+'”':'';
+    const progress=failure?'Search incomplete. '+failure:paused?'Search paused.':reading?'Searching…':hasMore&&!exactMatch()?'More bills available.':'Search complete.';
+    $('scan').textContent=`Showing ${Math.min(limit,count)} of ${count} ${count===1?'result':'results'}${label} · ${rows.length.toLocaleString()} bills searched · ${progress}`;
+    $('pauseScan').hidden=exactMatch()||(!hasMore&&!reading&&!failure);
+    if(!query&&!failure&&!paused)$('pauseScan').hidden=true;
+    $('pauseScan').textContent=reading?'Pause search':failure?'Retry':'Resume search';
+    $('review').hidden=!list.length&&!active&&!$('review').open;
     const done=list.filter(r=>r.check).length;
     $('verified').textContent=`${done} checked · ${list.filter(r=>r.error).length} unavailable${checking?' · Checking records…':''}`;
     $('inspect').disabled=checking||list.every(r=>r.check);
-    $('nextBatch').hidden=!hasMore||reading;
-    $('moreResults').hidden=valid.length<=limit;
-    $('found').innerHTML=valid.slice(0,limit).map(r=>{
+    $('moreResults').hidden=count<=limit&&(!!query||!hasMore||reading||!!failure);
+    $('moreResults').fetchMore=count<=limit;
+    $('moreResults').textContent=count<=limit?'Browse more bills':'Show more results';
+    const html=valid.slice(0,limit).map(r=>{
       const info=r.check;
       const counts=r.parties?Object.entries(r.parties).map(([k,n])=>esc(k)+' '+n).join(' · '):'';
       const duration=info?.introduced?days(r.date,info.introduced):null;
@@ -83,26 +98,45 @@ function explorer(){
       ${info?`<p>${esc(info.sponsor)} · ${info.cosponsors??'Unknown'} cosponsors ${counts?' · Including sponsor ('+counts+')':''} · ${info.votes.length} recorded floor votes</p>
         <p>${duration===null?'':'Introduced '+esc(info.introduced)+' · '+duration+' days from introduction to last listed action.'} ${info.timeline.some(a=>/voice vote|unanimous consent|without objection/i.test(a.text))?'Voice or consent action found.':''}</p>`:''}
       ${r.error?'<p>Some details could not be checked.</p>':''}<button class="minor" data-pair="${r.number}">Compare with another bill</button></article>`;
-    }).join('')||(reading?'':'<p>No matches in these results. Check more bills, load another batch or adjust the filters.</p>');
+    }).join('')||(reading||paused||failure?'':active?'<p>Check more bills above or remove the support and vote filters.</p>':'<p>No matches. Try a shorter title, a different chamber or another Congress.</p>');
+    if($('found').lastHTML===html)return;
+    $('found').lastHTML=html;
+    $('found').innerHTML=html;
     $('found').querySelectorAll('button').forEach(b=>b.onclick=()=>{
       fields[0].value=c;fields[1].value=prefixes[kind]+' '+b.dataset.pair;
       $('pair').open=true;$('pairResults').textContent='';$('pair').scrollIntoView();
     });
   }
-  async function batch(reset=false){
-    if(reset){
-      run++;rows=[];page=0;limit=12;hasMore=false;checking=false;
-      c=+$('browseTerm').value;kind=$('origin').value;
-      $('minimum').value='0';$('unvoted').checked=$('biparty').checked=false;
+  async function search(){
+    const id=++run;
+    const term=+$('browseTerm').value, chamber=$('origin').value;
+    if(term!==c||kind!==chamber){
+      c=term;kind=chamber;rows=[];seen.clear();page=0;hasMore=true;
     }
-    const id=run;reading=true;draw();
+    reading=true;paused=false;failure='';checking=false;
+    draw();
     try{
-      const data=await apiData({c,kind,browse:page});
-      if(id!==run)return;
-      const numbers=new Set(rows.map(r=>r.number));
-      rows.push(...data.items.filter(r=>!numbers.has(r.number)).map(r=>({...r,days:days(data.today,r.date)})));
-      hasMore=data.more;page++;reading=false;draw();
-    }catch(e){if(id===run){reading=false;draw();$('scan').textContent=e.message}}
+      while(hasMore&&!exactMatch()&&(query||candidates().length<target)){
+        if($('transparency').hidden){paused=true;break}
+        const data=await apiData({c,kind,browse:page});
+        if(id!==run)return;
+        for(const row of data.items){
+          if(seen.has(row.number))continue;
+          seen.add(row.number);
+          rows.push({...row,days:days(data.today,row.date)});
+        }
+        hasMore=data.more;page++;
+        draw();
+      }
+    }catch(e){if(id===run)failure=e.message}
+    if(id===run){reading=false;draw()}
+  }
+  function start(){
+    query=$('findTitle').value.trim();
+    const prefix=query.toLowerCase().replace(/[.\s]/g,'').match(/^(hr|s)[1-9]\d*$/);
+    if(prefix)$('origin').value=prefix[1];
+    limit=target=12;
+    search();
   }
   $('inspect').onclick=async()=>{
     const id=run;
@@ -124,12 +158,28 @@ function explorer(){
     await Promise.all([worker(),worker()]);
     if(id===run){checking=false;draw()}
   };
-  $('browseForm').onsubmit=e=>{e.preventDefault();batch(true)};
-  $('mode').onchange=()=>{configure();batch(true)};
-  $('browseTerm').onchange=$('origin').onchange=()=>batch(true);
-  for(const field of ['gap','minimum','unvoted','biparty','findTitle'])$(field).oninput=()=>{limit=12;draw()};
-  $('nextBatch').onclick=()=>batch();$('moreResults').onclick=()=>{limit+=12;draw()};
-  configure();batch(true);
+  $('browseForm').onsubmit=e=>{e.preventDefault();start()};
+  $('findTitle').oninput=()=>{if(!$('findTitle').value&&query)start()};
+  $('mode').onchange=()=>{configure();start()};
+  $('browseTerm').onchange=$('gap').onchange=start;
+  $('origin').onchange=()=>{
+    if(/^(hr|s)[1-9]\d*$/i.test($('findTitle').value.replace(/[.\s]/g,'')))$('findTitle').value='';
+    start();
+  };
+  for(const field of ['minimum','unvoted','biparty'])$(field).oninput=()=>{
+    $('review').querySelector('summary').textContent=$('minimum').value!=='0'||$('unvoted').checked||$('biparty').checked?'Cosponsor or vote filters active · Checked bills only':'Filter by cosponsors or recorded votes';
+    limit=12;draw();
+  };
+  $('pauseScan').onclick=()=>{
+    if(!reading)return search();
+    run++;reading=checking=false;paused=true;draw();
+  };
+  $('moreResults').onclick=()=>{
+    limit+=12;target=limit;
+    if($('moreResults').fetchMore){target=Math.max(limit,candidates().length+1);search()}
+    else draw();
+  };
+  configure();start();
 }
 
 async function comparePair(fields){
