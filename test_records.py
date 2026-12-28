@@ -67,5 +67,30 @@ class Tests(unittest.TestCase):
             self.assertNotIn('sample-key',str(error.exception))
         self.assertEqual(fetch.call_count,3)
 
+    @patch.object(records,'dataset')
+    def test_member_history(self, data):
+        calls = [dict(rollnumber=n, bill_number='H.R. 82', session=2, clerk_rollnumber=450+n,
+                      vote_question=q, vote_desc='Social Security',crs_policy_area='Social Welfare')
+                 for n,q in enumerate(['Motion','On Passage','Amendment'],1)]
+        fixtures = dict(members=[('A000001','9'), ('A000002','8')], rollcalls=calls,
+                        votes={'9':{1:'Nay',2:'Yea'}, '8':{3:'Yea'}})
+        data.side_effect=lambda prefix,category,window:fixtures[category]
+        results = records.lookup(dict(member='A000001',history='118',chamber='House'))
+        self.assertEqual(len(results),1)
+        self.assertEqual(results[0]['number'],'HR82')
+        self.assertEqual([v['position'] for v in results[0]['votes']],['Nay','Yea'])
+        self.assertTrue(results[0]['votes'][1]['url'].endswith('/2024/roll452.xml'))
+        with self.assertRaises(RuntimeError):
+            records.history('A000003',118,'House')
+
+    @patch.object(records,'congress')
+    def test_profile(self,api):
+        api.return_value={'member':dict(directOrderName='Test Member',lastName='Member',
+            terms=[dict(congress=119,stateCode='GA',chamber='Senate',startYear=2025)],
+            officialWebsiteUrl='javascript:alert(1)')}
+        result=records.lookup({'member':'M000001'})
+        self.assertEqual(result['state'],'GA')
+        self.assertEqual(result['website'],'')
+
 if __name__=='__main__':
     unittest.main()

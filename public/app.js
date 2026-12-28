@@ -122,38 +122,53 @@ $('directory').onsubmit=e=>{
   else location.hash='members/'+state;
 };
 
+const policyLabels={
+  'Agriculture and Food':'Agriculture & food',
+  'Armed Forces and National Security':'Defense & national security',
+  'Economics and Public Finance':'Budget & taxes', Taxation:'Budget & taxes',
+  'Labor and Employment':'Education & labor', Education:'Education & labor',
+  Energy:'Energy & environment','Environmental Protection':'Energy & environment',
+  'Transportation and Public Works':'Transportation & infrastructure',
+  Health:'Health care', Immigration:'Immigration & borders',
+  'Science, Technology, Communications':'Science & technology'
+};
 const interests={
   'Veterans’ affairs':/\bveteran|\bVA\b|military famil|PACT Act/i,
   'Immigration & borders':/immigra|border|asylum|alien[s]?\b|deport|laken riley|citizenship/i,
-  'Gun policy':/firearm|gun[s]?\b|ammunition|concealed carry|assault weapon|safer communities/i,
-  'Social Security & retirement':/social security|retirement|pension/i,
+  'Gun policy':/firearm|\bgun[s]?\b|ammunition|concealed carry|assault weapon|safer communities/i,
+  'Social Security & retirement':/social security|retirement|\bpension/i,
   'Reproductive rights':/aborti|contracept|reproductive|fertilization|women.s health protection/i,
   'Health care':/health|medicaid|medicare|prescription drug|hospital/i,
   'Technology & privacy':/privacy|artificial intelligence|cyber|digital|internet|broadband|semiconductor|tiktok/i,
   'Transportation & infrastructure':/transportation|aviation|infrastructure|highway|railroad|airport/i,
   'Energy & environment':/energy|oil and gas|climate|environment|emission|clean air|clean water/i,
   'Budget & taxes':/tax|appropriation|budget|spending|debt limit|reconciliation/i,
-  'Armed services':/defense|military|armed forces|army|navy|air force/i,
+  'Defense & national security':/defense|military|armed forces|army|navy|air force/i,
   'Agriculture & food':/agricultur|farm|nutrition|food/i,
-  'Education & labor':/education|student|school|labor|workforce|wage/i,
+  'Education & labor':/education|student|school|\blabor|workforce|wage/i,
   'Elections':/election|voting rights|ballot|voter/i
 };
+function ordinal(c){
+  const suffix = c%100>=11 && c%100<=13?'th':({1:'st',2:'nd',3:'rd'}[c%10]||'th');
+  return esc(c)+suffix;
+}
 function renderProfile(m){
   const terms=m.terms.slice().reverse();
   const job=t=>t.chamber==='Senate'?'Senate':'House';
   $('bio').innerHTML=`<div class="identity">
     ${m.image?`<img src="${esc(m.image)}" alt="" referrerpolicy="no-referrer">`:''}
-    <div><small>${esc(m.state)} · ${esc(seat(m.state,m.chamber,m.district))} · ${esc(m.party)}</small>
+    <div><small>${esc(m.chamber==='Senate'?m.state+' · Senate':seat(m.state,m.chamber,m.district)+' · House')} · ${esc(m.party)}</small>
     <h1>${esc(m.name)}</h1>
     <p>${esc([m.birth?'Born '+m.birth:'','First served in '+m.terms[0].startYear,m.office].filter(Boolean).join(' · '))}</p>
     ${m.website?`<a href="${esc(m.website)}" target="_blank" rel="noopener">Official website ↗</a> &nbsp; `:''}
     <a href="https://bioguide.congress.gov/search/bio/${m.id}" target="_blank" rel="noopener">Full biography ↗</a></div></div>
     <details><summary>Congressional service</summary>${table(['Congress','Years','Seat'],terms.map(t=>[
-      esc(t.congress)+'th',esc(t.startYear)+'–'+esc(t.endYear||'present'),esc(seat(t.stateCode,t.chamber,t.district))]))}</details>
+      ordinal(t.congress),esc(t.startYear)+'–'+esc(t.endYear||'present'),esc(seat(t.stateCode,t.chamber,t.district))]))}</details>
     <h2>Voting record by issue</h2>
-    <p>Choose an issue to see every matching measure in the loaded record. Open a bill to review each motion and vote.</p>
-    <div class="filters"><label>Congress<select id="scope"><option value="">All terms</option>${[...new Set(terms.map(t=>t.congress))].map(c=>`<option value="${esc(c)}">${esc(c)}th</option>`).join('')}</select></label>
+    <p>Choose an issue to see matching legislation. Each card highlights a passage vote when available, otherwise the latest motion. Open it for every recorded position.</p>
+    <div class="filters"><label>Congress<select id="scope"><option value="">All terms</option>${[...new Set(terms.map(t=>t.congress))].map(c=>`<option value="${esc(c)}">${ordinal(c)}</option>`).join('')}</select></label>
     <label>Search bills and motions<input id="keyword" type="search" placeholder="Bill number or keywords"></label>
+    <label>Measures<select id="measures"><option value="">Bills &amp; resolutions</option><option value="bill">Bills only</option><option value="resolution">Resolutions only</option></select></label>
     <label>Vote type<select id="type"><option value="">All recorded motions</option><option value="pass">Passage only</option></select></label></div>
     <div id="progress" role="status"></div><div id="topics"></div>
     <div id="matches"></div>`;
@@ -165,21 +180,23 @@ function renderProfile(m){
   function draw(){
     const query=$('keyword').value.trim().toLowerCase();
     const filtered=collected.filter(b=>!$('scope').value||b.c===$('scope').value)
+      .filter(b=>!$('measures').value || (/^(HR|S)\d/.test(b.number)?'bill':'resolution')===$('measures').value)
       .map(b=>({...b,votes:b.votes.filter(v=>!$('type').value||/on (?:the )?passage|and pass\b|passage of/i.test(v.question))}))
       .filter(b=>b.votes.length && (b.number.toLowerCase().includes(query.replace(/[.\s]/g,'')) ||
         [b.title,...b.votes.flatMap(v=>[v.question,v.text])].join(' ').toLowerCase().includes(query)))
       .sort((a,b)=>String(b.votes[0].date).localeCompare(String(a.votes[0].date)));
     const counts=new Map();
     for(const b of filtered) for(const label of b.labels) counts.set(label,(counts.get(label)||0)+1);
-    $('progress').innerHTML=`${done<total?'Loading… ':''}${done-failed.length} of ${total} terms loaded · ${filtered.length} measures · UCLA Voteview`+
+    $('progress').innerHTML=`${done<total?'Loading… ':''}${done-failed.length} of ${total} terms loaded · ${filtered.length} measures · UCLA Voteview${filtered.length?" · Latest match "+esc(filtered[0].votes[0].date):""}`+
       (failed.length?`<p>Partial coverage. ${esc(failed.join(' '))} <button id="retry">Retry</button></p>`:'');
     if($('retry')) $('retry').onclick=()=>load($('bio'),{member:m.id},renderProfile);
-    const categories=[['All bills',filtered.length],...[...counts].sort(([a],[b])=>a.localeCompare(b))];
+    if(selected && selected!=='All measures' && !counts.has(selected)) counts.set(selected,0);
+    const categories=[['All measures',filtered.length],...[...counts].sort(([a],[b])=>a.localeCompare(b))];
     $('topics').innerHTML=categories.map(([label,count])=>`<button aria-pressed="${label===selected}">${esc(label)} <span>${count}</span></button>`).join('');
     $('topics').querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
       selected=categories[i][0];limit=25;draw();$('matches').scrollIntoView({block:'start'});
     });
-    const results=selected==='All bills'?filtered:filtered.filter(b=>b.labels.has(selected));
+    const results=selected==='All measures'?filtered:filtered.filter(b=>b.labels.has(selected));
     const matches=$('matches');
     const opened=new Set([...matches.querySelectorAll('details[open]')].map(d=>d.id));
     matches.innerHTML=selected?`<h2>${esc(selected)} (${results.length})</h2>`:'';
@@ -187,8 +204,8 @@ function renderProfile(m){
       const d=document.createElement('details');
       d.id='vote-'+b.c+b.chamber+b.number;
       d.open=opened.has(d.id);
-      const v=b.votes[0];
-      d.innerHTML=`<summary><small>${esc(b.c)}TH · ${esc(b.chamber)} · ${esc(b.number)} · ${esc(v.date)}</small>
+      const v=b.votes.find(r=>/on (?:the )?passage|and pass\b|passage of/i.test(r.question))||b.votes[0];
+      d.innerHTML=`<summary><small>${ordinal(b.c).toUpperCase()} · ${esc(b.chamber)} · ${esc(b.number.replace(/^(HR|S)(?=\d)/,x=>x==='HR'?'H.R. ':'S. '))} · ${esc(v.date)}</small>
         <strong>${esc(b.title||b.number)}</strong>
         <em class="${v.position==='Yea'?'yes':v.position==='Nay'?'no':''}">${esc(v.position)}</em> · ${esc(v.question||'Recorded motion')} ${b.votes.length>1?' · '+b.votes.length+' votes':''}</summary>
         ${b.votes.map(r=>`<article><b>${esc(r.position)}</b>${esc(r.date)} · ${esc(r.question)}<p>${esc(r.text)}</p>${r.url?`<a target="_blank" rel="noopener" href="${esc(r.url)}">Official roll call ↗</a>`:''}</article>`).join('')}
@@ -208,8 +225,8 @@ function renderProfile(m){
       matches.append(more);
     }
   }
-  for(const id of ['scope','keyword','type']) $(id).oninput=()=>{
-    if(!selected||id==='keyword')selected='All bills';
+  for(const id of ['scope','keyword','type','measures']) $(id).oninput=()=>{
+    if(!selected)selected='All measures';
     limit=25;draw();
   };
   async function worker(){
@@ -223,7 +240,7 @@ function renderProfile(m){
           b.votes.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
           const text=[b.title,...b.votes.map(v=>v.text)].join(' ');
           b.labels=new Set(Object.keys(interests).filter(k=>interests[k].test(text)));
-          if(b.topic)b.labels.add(b.topic);
+          if(b.topic)b.labels.add(policyLabels[b.topic]||b.topic);
           if(!b.labels.size)b.labels.add('Other / uncategorized');
           collected.push(b);
         }

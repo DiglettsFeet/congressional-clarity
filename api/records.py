@@ -131,7 +131,7 @@ def bill(c, kind, number):
             summary = {'text':'Summary temporarily unavailable.'}
         votes = pending.result()
     return dict(title=info['title'], topic=(info.get('policyArea') or {}).get('name'),
-                url=f'https://www.congress.gov/bill/{c}th-congress/{TYPES[kind]}/{number}',
+                url=f'https://www.congress.gov/bill/{ordinal(c)}-congress/{TYPES[kind]}/{number}',
                 summary=html.unescape(re.sub('<[^>]*>', ' ', summary.get('text') or '')).strip(),
                 summaryDate=summary.get('actionDate'), votes=votes)
 
@@ -172,6 +172,11 @@ def dataset(prefix, category, window):
         raise RuntimeError(f'Voteview {category} unavailable for {prefix}.') from exc
 
 
+def ordinal(c):
+    suffix = 'th' if 11 <= c % 100 <= 13 else {1:'st',2:'nd',3:'rd'}.get(c % 10,'th')
+    return f'{c}{suffix}'
+
+
 def history(member, c, chamber):
     prefix = chamber[0] + str(c)
     window = int(time.time() // 1800)
@@ -191,7 +196,7 @@ def history(member, c, chamber):
             continue
         kind, num = match.groups()
         item = bills.setdefault(number, dict(c=c, number=number, chamber=chamber, votes=[],
-            url=f'https://www.congress.gov/bill/{c}th-congress/{TYPES[kind.lower()]}/{int(num)}',
+            url=f'https://www.congress.gov/bill/{ordinal(c)}-congress/{TYPES[kind.lower()]}/{int(num)}',
             topic='', title=''))
         topic = row.get('crs_policy_area')
         if topic:
@@ -201,7 +206,7 @@ def history(member, c, chamber):
         if not item['title'] or re.search(r'passage|and pass', question, re.I):
             item['title'] = title
         link = ''
-        if row.get('session') and row.get('clerk_rollnumber'):
+        if c >= (101 if chamber == 'Senate' else 102) and row.get('session') and row.get('clerk_rollnumber'):
             link = source(chamber,c,int(row['session']),int(row['clerk_rollnumber']))
         item['votes'].append(dict(date=row.get('date'), question=question, text=title,
                                   position=position, url=link))
