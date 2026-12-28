@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" fill="none" stroke="#527a66" stroke-width="1.4" opacity=".56">
+<defs>
+<pattern id="pillars" width="20" height="69" patternUnits="userSpaceOnUse" y="211"><path d="M2 0h16v4H2zM5 4v58h10V4M8 5v56m4-56v56M2 62h16v5H2z"/></pattern>
+<pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4l4-4" stroke-width=".6"/></pattern>
+<g id="half">
+<path d="M180 72Q93 87 88 175H180M180 75Q109 92 104 175M180 75Q132 92 126 175M180 75Q155 91 152 175M180 75v100M95 141h85M92 150h88M89 166h91"/>
+<path fill="url(#hatch)" d="M180 72Q88 83 81 175h16Q102 94 180 72M180 72Q132 92 126 175h6Q136 90 180 72"/>
+<path d="M166 70V46h14M171 70V46m5 24V46M161 45h19M164 41q4-10 16-10M79 184v12l-12 8h113M79 190h101M65 282v10L39 307h141M55 300h125M42 316h138M27 339h153"/>
+</g></defs>
+<use href="#half"/><use href="#half" transform="translate(360 0) scale(-1 1)"/>
+<path d="M180 31V10m-4 17 4-15 4 15zM159 69h42v5h-42zM74 175h212v9H74zM62 204h236v7H62zM60 278h240v6H60zM34 307h292v9H34z"/>
+<path fill="url(#pillars)" d="M70 211h220v67H70zM40 317h280v43H40z"/>
+</svg>

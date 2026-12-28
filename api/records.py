@@ -1,0 +1,134 @@
+"""Stateless Congressional Clarity API. Only fixed government endpoints are reachable."""
+import html
+import json
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
+from xml.etree import ElementTree as ET
+
+TYPES = dict(hr='house-bill', s='senate-bill', hjres='house-joint-resolution',
+             sjres='senate-joint-resolution', hres='house-resolution', sres='senate-resolution',
+             hconres='house-concurrent-resolution', sconres='senate-concurrent-resolution')
+
+
+def fetch(url, headers=None):
+    with urlopen(Request(url, headers=headers or {}), timeout=9) as response:
+        return response.read()
+
+
+def congress(path, query=''):
+    key = os.environ.get('CONGRESS_API_KEY')
+    if not key:
+        raise RuntimeError('Set CONGRESS_API_KEY on the server to enable live searches.')
+    raw = fetch(f'https://api.congress.gov/v3/{path}?format=json&limit=250{query}',
+                {'X-Api-Key': key})
+    return json.loads(raw)
+
+
+def source(chamber, c, session, roll):
+    if chamber == 'House':
+        return f'https://clerk.house.gov/evs/{1786+2*c+session}/roll{roll:03}.xml'
+    return ('https://www.senate.gov/legislative/LIS/roll_call_votes/'
+            f'vote{c}{session}/vote_{c}_{session}_{roll:05}.xml')
+
+
+def record(chamber, c, session, roll):
+    root = ET.fromstring(fetch(source(chamber, c, session, roll)))
+    rows = []
+    if chamber == 'House':
+        for vote in root.findall('.//recorded-vote'):
+            m = vote.find('legislator')
+            rows.append([m.get('unaccented-name') or m.text, m.get('state'),
+                         m.get('party'), vote.findtext('vote')])
+        question, result = root.findtext('.//vote-question'), root.findtext('.//vote-result')
+    else:
+        for m in root.findall('.//members/member'):
+            rows.append([m.findtext('member_full') or m.findtext('last_name'),
+                         m.findtext('state'), m.findtext('party'), m.findtext('vote_cast')])
+        question, result = root.findtext('vote_question_text'), root.findtext('vote_result')
+    if not rows:
+        raise OSError('Missing roll call')
+    return dict(rows=rows, question=question, result=result)
+
+
+def actions(path, c):
+    votes = {}
+    for offset in range(0, 2500, 250):
+        data = congress(path + '/actions', f'&offset={offset}')
+        for action in data['actions']:
+            for v in action.get('recordedVotes', []):
+                ch = v['chamber']
+                if ch not in ('House', 'Senate'):
+                    continue
+                s, r = int(v['sessionNumber']), int(v['rollNumber'])
+                votes[ch,s,r] = dict(chamber=ch, session=s, roll=r, date=action['actionDate'],
+                                     text=action['text'], url=source(ch,c,s,r))
+        if not data.get('pagination', {}).get('next'):
+            break
+    else:
+        raise RuntimeError('Too many actions to display. See Congress.gov for the full record.')
+    return sorted(votes.values(), key=lambda v:(v['date'], v['roll']), reverse=True)
+
+
+def bill(c, kind, number):
+    path = f'bill/{c}/{kind}/{number}'
+    info = congress(path)['bill']
+    with ThreadPoolExecutor(2) as pool:
+        pending = pool.submit(actions, path, c)
+        try:
+            items = congress(path + '/summaries')['summaries']
+            summary = max(items, key=lambda x:x.get('updateDate',''), default={})
+        except (OSError, KeyError, ValueError):
+            summary = {'text':'Summary temporarily unavailable.'}
+        votes = pending.result()
+    return dict(title=info['title'], topic=(info.get('policyArea') or {}).get('name'),
+                url=f'https://www.congress.gov/bill/{c}th-congress/{TYPES[kind]}/{number}',
+                summary=html.unescape(re.sub('<[^>]*>', ' ', summary.get('text') or '')).strip(),
+                summaryDate=summary.get('actionDate'), votes=votes)
+
+
+def lookup(q):
+    if re.fullmatch('[A-Z]{2}', q.get('state','')):
+        current = congress('congress/current')['congress']['number']
+        members = congress(f'member/congress/{current}/'+q['state'], '&currentMember=true')['members']
+        return [dict(name=m['name'], party=m['partyName'], district=m.get('district'),
+                     chamber=m['terms']['item'][-1]['chamber'], id=m['bioguideId'])
+                for m in members]
+    c = int(q['c'])
+    if not 117 <= c <= 120:
+        raise ValueError
+    if q.get('chamber') in ('House','Senate'):
+        s, r = int(q['session']), int(q['roll'])
+        if s in (1,2) and 1 <= r <= 9999:
+            return record(q['chamber'], c, s, r)
+    elif q.get('kind') in TYPES and 1 <= int(q['number']) <= 99999:
+        return bill(c, q['kind'], int(q['number']))
+    raise ValueError
+
+
+class handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        status = 200
+        try:
+            result = lookup({k:v[0] for k,v in parse_qs(urlsplit(self.path).query).items()})
+        except HTTPError as exc:
+            status = 502
+            result = {'error':{404:'No matching record. Check the Congress and number.',
+                               429:'Request limit reached. Try again later.',
+                               403:'Source denied access. Check the server key or open the official record.'
+                               }.get(exc.code,'Government data service unavailable. Try again.')}
+        except RuntimeError as exc:
+            status, result = 503, {'error':str(exc)}
+        except (ValueError, KeyError):
+            status, result = 400, {'error':'Check the search details. No usable record was returned.'}
+        except Exception:
+            status, result = 502, {'error':'Could not load this record. Try again or use the official link.'}
+        self.send_response(status)
+        self.send_header('Content-Type','application/json')
+        self.send_header('Cache-Control','public, max-age=60, s-maxage=900' if status==200 else 'no-store')
+        self.end_headers()
+        self.wfile.write(json.dumps(result).encode())
