@@ -6,13 +6,21 @@ $('state').innerHTML = options;
 $('state').value = 'GA';
 
 function page(){
-  const current = ['members','about'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'bills';
+  const match = location.hash.match(/^#members\/([A-Z]{2})(?:\/([A-Z]\d{6}))?$/);
+  const current = match ? (match[2]?'profile':'members') : ['members','about'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'bills';
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==current);
-  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+current));
+  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(match?'members':current)));
+  if(match){
+    const [,state,member]=match;
+    $('state').value=state;
+    if(member){
+      $('back').href='#members/'+state;
+      load($('bio'),{member},renderProfile);
+    }else if($('people').dataset.state!==state) delegation(state);
+  }
   window.scrollTo(0,0);
 }
-window.onhashchange=page;
-page();
+
 
 async function load(target, params, render){
   const token = target.token = Symbol();
@@ -91,12 +99,141 @@ document.querySelectorAll('[data-id]').forEach(button=>button.onclick=()=>{
   $('search').requestSubmit();
   $('search').scrollIntoView({block:'start'});
 });
+
+function seat(state, chamber, district){
+  return chamber==='Senate'?'Senate':state+'-'+(Number(district)||'AL');
+}
+function delegation(state){
+  const target=$('people');
+  delete target.dataset.state;
+  load(target,{state},members=>{
+    members.sort((a,b)=>Number(b.chamber==='Senate')-Number(a.chamber==='Senate') ||
+      Number(a.district||0)-Number(b.district||0) || a.name.localeCompare(b.name));
+    target.dataset.state=state;
+    target.innerHTML=members.length ? table(['Member','Party','Seat'],members.map(m=>[
+      `<a href="#members/${state}/${encodeURIComponent(m.id)}">${esc(m.name)}</a>`,
+      esc(m.party),esc(seat(state,m.chamber,m.district))])) : '<p>No current members returned.</p>';
+  });
+}
 $('directory').onsubmit=e=>{
   e.preventDefault();
-  load($('people'),{state:$('state').value},members=>{
-    $('people').innerHTML=members.length ? table(['Member','Party','Seat'],members.map(m=>[
-      `<a href="https://bioguide.congress.gov/search/bio/${encodeURIComponent(m.id)}">${esc(m.name)} ↗</a>`,
-      esc(m.party),esc(m.chamber==='Senate'?'Senate':'House · '+(m.district||'At large'))])) :
-      '<p>No current members returned.</p>';
-  });
+  const state=$('state').value;
+  if(location.hash==='#members/'+state) delegation(state);
+  else location.hash='members/'+state;
 };
+
+const interests={
+  'Veterans’ affairs':/\bveteran|\bVA\b|military famil|PACT Act/i,
+  'Immigration & borders':/immigra|border|asylum|alien[s]?\b|deport|laken riley|citizenship/i,
+  'Gun policy':/firearm|gun[s]?\b|ammunition|concealed carry|assault weapon|safer communities/i,
+  'Social Security & retirement':/social security|retirement|pension/i,
+  'Reproductive rights':/aborti|contracept|reproductive|fertilization|women.s health protection/i,
+  'Health care':/health|medicaid|medicare|prescription drug|hospital/i,
+  'Technology & privacy':/privacy|artificial intelligence|cyber|digital|internet|broadband|semiconductor|tiktok/i,
+  'Transportation & infrastructure':/transportation|aviation|infrastructure|highway|railroad|airport/i,
+  'Energy & environment':/energy|oil and gas|climate|environment|emission|clean air|clean water/i,
+  'Budget & taxes':/tax|appropriation|budget|spending|debt limit|reconciliation/i,
+  'Armed services':/defense|military|armed forces|army|navy|air force/i,
+  'Agriculture & food':/agricultur|farm|nutrition|food/i,
+  'Education & labor':/education|student|school|labor|workforce|wage/i,
+  'Elections':/election|voting rights|ballot|voter/i
+};
+function renderProfile(m){
+  const terms=m.terms.slice().reverse();
+  const job=t=>t.chamber==='Senate'?'Senate':'House';
+  $('bio').innerHTML=`<div class="identity">
+    ${m.image?`<img src="${esc(m.image)}" alt="" referrerpolicy="no-referrer">`:''}
+    <div><small>${esc(m.state)} · ${esc(seat(m.state,m.chamber,m.district))} · ${esc(m.party)}</small>
+    <h1>${esc(m.name)}</h1>
+    <p>${esc([m.birth?'Born '+m.birth:'','First served in '+m.terms[0].startYear,m.office].filter(Boolean).join(' · '))}</p>
+    ${m.website?`<a href="${esc(m.website)}" target="_blank" rel="noopener">Official website ↗</a> &nbsp; `:''}
+    <a href="https://bioguide.congress.gov/search/bio/${m.id}" target="_blank" rel="noopener">Full biography ↗</a></div></div>
+    <details><summary>Congressional service</summary>${table(['Congress','Years','Seat'],terms.map(t=>[
+      esc(t.congress)+'th',esc(t.startYear)+'–'+esc(t.endYear||'present'),esc(seat(t.stateCode,t.chamber,t.district))]))}</details>
+    <h2>Voting record by issue</h2>
+    <p>Choose an issue to see every matching measure in the loaded record. Open a bill to review each motion and vote.</p>
+    <div class="filters"><label>Congress<select id="scope"><option value="">All terms</option>${[...new Set(terms.map(t=>t.congress))].map(c=>`<option value="${esc(c)}">${esc(c)}th</option>`).join('')}</select></label>
+    <label>Search bills and motions<input id="keyword" type="search" placeholder="Bill number or keywords"></label>
+    <label>Vote type<select id="type"><option value="">All recorded motions</option><option value="pass">Passage only</option></select></label></div>
+    <div id="progress" role="status"></div><div id="topics"></div>
+    <div id="matches"></div>`;
+  $('bio').querySelector('img')?.addEventListener('error',e=>e.target.remove());
+  const token=$('bio').token;
+  const pending=[...new Set(terms.map(t=>t.congress+'-'+job(t)))];
+  const total=pending.length, failed=[], collected=[];
+  let done=0, selected='', limit=25;
+  function draw(){
+    const query=$('keyword').value.trim().toLowerCase();
+    const filtered=collected.filter(b=>!$('scope').value||b.c===$('scope').value)
+      .map(b=>({...b,votes:b.votes.filter(v=>!$('type').value||/on (?:the )?passage|and pass\b|passage of/i.test(v.question))}))
+      .filter(b=>b.votes.length && (b.number.toLowerCase().includes(query.replace(/[.\s]/g,'')) ||
+        [b.title,...b.votes.flatMap(v=>[v.question,v.text])].join(' ').toLowerCase().includes(query)))
+      .sort((a,b)=>String(b.votes[0].date).localeCompare(String(a.votes[0].date)));
+    const counts=new Map();
+    for(const b of filtered) for(const label of b.labels) counts.set(label,(counts.get(label)||0)+1);
+    $('progress').innerHTML=`${done<total?'Loading… ':''}${done-failed.length} of ${total} terms loaded · ${filtered.length} measures · UCLA Voteview`+
+      (failed.length?`<p>Partial coverage. ${esc(failed.join(' '))} <button id="retry">Retry</button></p>`:'');
+    if($('retry')) $('retry').onclick=()=>load($('bio'),{member:m.id},renderProfile);
+    const categories=[['All bills',filtered.length],...[...counts].sort(([a],[b])=>a.localeCompare(b))];
+    $('topics').innerHTML=categories.map(([label,count])=>`<button aria-pressed="${label===selected}">${esc(label)} <span>${count}</span></button>`).join('');
+    $('topics').querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+      selected=categories[i][0];limit=25;draw();$('matches').scrollIntoView({block:'start'});
+    });
+    const results=selected==='All bills'?filtered:filtered.filter(b=>b.labels.has(selected));
+    const matches=$('matches');
+    const opened=new Set([...matches.querySelectorAll('details[open]')].map(d=>d.id));
+    matches.innerHTML=selected?`<h2>${esc(selected)} (${results.length})</h2>`:'';
+    for(const b of results.slice(0,limit)){
+      const d=document.createElement('details');
+      d.id='vote-'+b.c+b.chamber+b.number;
+      d.open=opened.has(d.id);
+      const v=b.votes[0];
+      d.innerHTML=`<summary><small>${esc(b.c)}TH · ${esc(b.chamber)} · ${esc(b.number)} · ${esc(v.date)}</small>
+        <strong>${esc(b.title||b.number)}</strong>
+        <em class="${v.position==='Yea'?'yes':v.position==='Nay'?'no':''}">${esc(v.position)}</em> · ${esc(v.question||'Recorded motion')} ${b.votes.length>1?' · '+b.votes.length+' votes':''}</summary>
+        ${b.votes.map(r=>`<article><b>${esc(r.position)}</b>${esc(r.date)} · ${esc(r.question)}<p>${esc(r.text)}</p>${r.url?`<a target="_blank" rel="noopener" href="${esc(r.url)}">Official roll call ↗</a>`:''}</article>`).join('')}
+        <button>Load bill summary</button> &nbsp; <a href="${esc(b.url)}" target="_blank" rel="noopener">Congress.gov ↗</a><p></p>`;
+      d.querySelector('button').onclick=()=>{
+        const [,kind,number]=b.number.match(/^([A-Z]+)(\d+)$/);
+        load(d.lastElementChild,{c:b.c,kind:kind.toLowerCase(),number},data=>{
+          d.lastElementChild.textContent=data.title+' — '+(data.summary||'Summary unavailable.');
+        });
+      };
+      matches.append(d);
+    }
+    if(results.length>limit){
+      const more=document.createElement('button');
+      more.textContent='Show 25 more';
+      more.onclick=()=>{limit+=25;draw()};
+      matches.append(more);
+    }
+  }
+  for(const id of ['scope','keyword','type']) $(id).oninput=()=>{
+    if(!selected||id==='keyword')selected='All bills';
+    limit=25;draw();
+  };
+  async function worker(){
+    while(pending.length && token===$('bio').token && !$('profile').hidden){
+      const [history,chamber]=pending.shift().split('-');
+      try{
+        const response=await fetch('/api/records?'+new URLSearchParams({member:m.id,history,chamber}));
+        const data=await response.json();
+        if(!response.ok) throw Error(data.error||'No response');
+        for(const b of data){
+          b.votes.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+          const text=[b.title,...b.votes.map(v=>v.text)].join(' ');
+          b.labels=new Set(Object.keys(interests).filter(k=>interests[k].test(text)));
+          if(b.topic)b.labels.add(b.topic);
+          if(!b.labels.size)b.labels.add('Other / uncategorized');
+          collected.push(b);
+        }
+      }catch(error){failed.push(history+' '+chamber+' · '+error.message)}
+      done++;
+      if(token===$('bio').token) draw();
+    }
+  }
+  draw();worker();worker();
+}
+window.onhashchange=page;
+page();
+
