@@ -9,18 +9,21 @@ function page(){
   const match = location.hash.match(/^#members\/([A-Z]{2})(?:\/([A-Z]\d{6}))?$/);
   const billRoute=location.hash.match(/^#bill\/(\d{2,3})\/(hr|s|[hs](?:j|con)?res)\/([1-9]\d{0,4})$/);
   const part=location.hash.split('/')[0].slice(1);
-  const current = billRoute?'legislation':match ? (match[2]?'profile':'members') : ['members','about','learn','legislation','transparency'].includes(part) ? part : 'bills';
+  const current = billRoute||part==='transparency'?'legislation':match ? (match[2]?'profile':'members') : ['members','about','learn','legislation'].includes(part) ? part : 'bills';
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==current);
   document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(match?'members':current)));
   if(current==='learn') learnPage();
-  if(current==='transparency') explorer();
-  if(current==='legislation'){
-    if(billRoute){
-      const [,c,kind,number]=billRoute;
-      $('readTerm').value=c;
-      $('readNumber').value=prefixes[kind]+' '+number;
-      openBill(c,kind,number);
-    }else { $('results').token=null; $('results').replaceChildren(); }
+  const returning=current==='legislation'&&!billRoute&&!$('billPage').hidden&&$('finder').hasResults;
+  $('finder').hidden=current!=='legislation'||!!billRoute;
+  $('billPage').hidden=!billRoute;
+  if(billRoute){
+    const [,c,kind,number]=billRoute;
+    $('returnSearch').textContent=$('finder').hasResults?'← Back to results':'← Search legislation';
+    openBill(c,kind,number);
+  }else{
+    $('results').token=null;
+    $('results').replaceChildren();
+    if(current==='legislation') explorer();
   }
   if(current==='bills') recentActions();
   if(match){
@@ -31,7 +34,12 @@ function page(){
       load($('bio'),{member},renderProfile);
     }else if($('people').dataset.state!==state) delegation(state);
   }
-  window.scrollTo(0,0);
+  window.scrollTo(0,returning?$('finder').returnY||0:0);
+  if(current==='legislation'&&!billRoute&&$('finder').comparison){
+    const {c,kind,number}=$('finder').comparison;
+    $('finder').comparison=null;
+    prepareComparison(c,kind,number);
+  }
 }
 
 
@@ -86,7 +94,7 @@ function openBill(c,kind,number){
   const params={c,kind,number};
   load(target,{c,kind,number},data=>{
     target.innerHTML=`<small>${ordinal(c)} CONGRESS · ${prefixes[kind]} ${number} · ${esc(data.topic)}</small>
-      <h2>${esc(data.title)}</h2><a href="${esc(data.url)}" target="_blank" rel="noopener">View on Congress.gov ↗</a>
+      <h1>${esc(data.title)}</h1><a href="${esc(data.url)}" target="_blank" rel="noopener">View on Congress.gov ↗</a>
       ${data.latest?`<p><b class="latest">Latest action · ${esc(data.latest.actionDate)}</b> ${esc(data.latest.text)}</p>`:''}
       <div id="reader"></div>
       <h2>Recorded votes (${data.votes.length})</h2>
@@ -108,8 +116,11 @@ function openBill(c,kind,number){
     }
   });
 };
+function measureId(value){
+  return value.toLowerCase().replace(/[.\s]/g,'').match(/^(hr|s|[hs](?:j|con)?res)([1-9]\d{0,4})$/);
+}
 function submitBill(c,input){
-  const found=input.value.toLowerCase().replace(/[.\s]/g,'').match(/^(hr|s|[hs](?:j|con)?res)([1-9]\d{0,4})$/);
+  const found=measureId(input.value);
   input.setCustomValidity(found?'':'Enter a bill type and number, such as H.R. 82.');
   if(!found) return input.reportValidity();
   const [,kind,number]=found;
@@ -319,12 +330,11 @@ function renderProfile(m){
   }
   draw();worker();worker();
 }
-$('lookup').innerHTML='<form id="readSearch">'+$('search').innerHTML.replace('id="term"','id="readTerm"').replace('id="number"','id="readNumber"').replace('Find votes','Read bill')+'</form>';
-for(let c=116;c>=93;c--) $('readTerm').add(new Option(ordinal(c),c));
-for(const [form,term,field] of [['search','term','number'],['readSearch','readTerm','readNumber']]){
-  $(field).oninput=()=>$(field).setCustomValidity('');
-  $(form).onsubmit=e=>{e.preventDefault();submitBill($(term).value,$(field))};
-}
+$('number').oninput=()=>$('number').setCustomValidity('');
+$('search').onsubmit=e=>{e.preventDefault();submitBill($('term').value,$('number'))};
+$('finder').onclick=e=>{
+  if(e.target.closest('a[href^="#bill/"]'))$('finder').returnY=window.scrollY;
+};
 window.onhashchange=page;
 page();
 

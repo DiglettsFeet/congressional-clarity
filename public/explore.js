@@ -8,20 +8,37 @@ function matchesView(row,mode,gap){
   if(mode==='consent')return /voice vote|without objection|unanimous consent/i.test(row.action);
   return true;
 }
+function prepareComparison(c,kind,number){
+  const fields=$('pairForm').elements;
+  fields[0].value=c;
+  fields[1].value=prefixes[kind]+' '+number;
+  fields[2].value=c;
+  fields[3].value='';
+  $('pairResults').token=null;
+  $('pairResults').textContent='';
+  $('pair').open=true;
+  $('pair').scrollIntoView();
+  fields[3].focus({preventScroll:true});
+}
 function explorer(){
   if($('browseForm'))return;
-  const terms=pastTerms().map(c=>`<option value="${c}">${ordinal(c)} · ${1787+2*c}–${1788+2*c}</option>`).join('');
-  $('transparency').innerHTML=`<small>TRANSPARENCY</small><h1>Find a bill</h1>
-    <p>Search by title or bill number. Choose a status to see which bills stopped moving or reached the other chamber.</p>
-    <details id="pair"><summary>Compare bills across Congresses and chambers</summary>
-    <p>Choose a pair to look for reused provisions, companion bills or language carried into a larger bill. Try two versions of the Social Security Fairness Act.</p>
-    <form class="filters" id="pairForm">${['Earlier','Later'].map((name,i)=>`<label>${name} Congress<select>${terms}</select></label><label>${name} bill<input required value="H.R. 82"></label>`).join('')}<button>Compare bills</button></form>
-    <div id="pairResults" aria-live="polite"></div></details>
+  const option=c=>`<option value="${c}">${ordinal(c)} · ${1787+2*c}–${1788+2*c}</option>`;
+  const terms=pastTerms().map(option).join('');
+  const earlier=Array.from({length:24},(_,i)=>option(116-i)).join('');
+  $('finder').innerHTML=`<small>LEGISLATION</small><h1>Find a bill</h1>
+    <p>Search bill titles or enter a full number like H.R. 82 or S.Res. 10 to open a measure directly.</p>
     <form id="browseForm">
-      <label style="flex:auto">Bill title or number<input type="search" id="findTitle" placeholder="Infrastructure or H.R. 82"></label>
-      <label>Congress<select id="browseTerm">${terms}</select></label>
+      <label style="flex:auto">Title or measure number<input type="search" id="findTitle" placeholder="Infrastructure or H.R. 82"></label>
+      <label>Congress<select id="browseTerm">${terms}<optgroup label="By number only">${earlier}</optgroup></select></label>
       <label>Introduced in<select id="origin"><option value="hr">House</option><option value="s">Senate</option></select></label>
       <button>Search</button></form>
+    <div class="examples">Try <a href="#bill/118/hr/82">Social Security Fairness Act</a> or <a href="#bill/117/hr/3684">Infrastructure Investment and Jobs Act</a>.</div>
+    <details id="pair"><summary>Compare bills across Congresses and chambers</summary>
+    <p>Choose a pair to look for reused provisions, companion bills or language carried into a larger bill. Try two versions of the Social Security Fairness Act.</p>
+    <form class="filters" id="pairForm">${['First','Second'].map((name,i)=>`<label>${name} Congress<select>${terms}${earlier}</select></label><label>${name} bill<input required value="H.R. 82"></label>`).join('')}<button>Compare bills</button></form>
+    <div id="pairResults" aria-live="polite"></div></details>
+    <p id="olderNote" hidden>For the 93rd–116th Congresses, enter the full bill or resolution number. Title search starts with the 117th Congress.</p>
+    <div id="browsePanel">
     <div class="filters" style="margin-top:16px;max-width:540px">
       <label>Status or action<select id="mode"><option value="all">All bills</option><option value="quiet">Stalled bills</option><option value="ended">Expired without becoming law</option><option value="sent">Between chambers</option><option value="consent">Voice or consent actions</option></select></label>
       <label>Days without action<select id="gap"><option>90</option><option>180</option><option>365</option></select></label>
@@ -34,7 +51,7 @@ function explorer(){
     <label><input id="unvoted" type="checkbox"> No recorded floor vote</label>
     <button id="inspect">Check next 10</button></div><p id="verified" role="status"></p></details>
     <div class="links"><p id="scan" role="status"></p><button class="minor" id="pauseScan" hidden>Pause search</button></div>
-    <div id="found"></div><button id="moreResults" hidden>Show more results</button>`;
+    <div id="found"></div><button id="moreResults" hidden>Show more results</button></div>`;
   const fields=$('pairForm').elements;
   fields[0].value='117';fields[2].value='118';
   $('pairForm').onsubmit=e=>{e.preventDefault();comparePair(fields)};
@@ -44,8 +61,8 @@ function explorer(){
   function configure(){
     const mode=$('mode').value;
     const choices=$('browseTerm');
-    for(const option of choices.options)option.disabled=(mode==='ended'&&+option.value===congressNow())||(mode==='quiet'&&+option.value!==congressNow());
-    if(choices.selectedOptions[0]?.disabled)choices.value=mode==='ended'?congressNow()-1:congressNow();
+    if(mode==='ended'&&+choices.value===congressNow())choices.value=congressNow()-1;
+    if(mode==='quiet')choices.value=congressNow();
     $('gap').parentElement.hidden=mode!=='quiet';
     $('scopeNote').textContent=({
       quiet:'The latest action is at least the selected number of days old. This does not tell us why activity stopped.',
@@ -103,8 +120,7 @@ function explorer(){
     $('found').lastHTML=html;
     $('found').innerHTML=html;
     $('found').querySelectorAll('button').forEach(b=>b.onclick=()=>{
-      fields[0].value=c;fields[1].value=prefixes[kind]+' '+b.dataset.pair;
-      $('pair').open=true;$('pairResults').textContent='';$('pair').scrollIntoView();
+      prepareComparison(c,kind,b.dataset.pair);
     });
   }
   async function search(){
@@ -117,7 +133,7 @@ function explorer(){
     draw();
     try{
       while(hasMore&&!exactMatch()&&(query||candidates().length<target)){
-        if($('transparency').hidden){paused=true;break}
+        if($('finder').hidden){paused=true;break}
         const data=await apiData({c,kind,browse:page});
         if(id!==run)return;
         for(const row of data.items){
@@ -132,9 +148,12 @@ function explorer(){
     if(id===run){reading=false;draw()}
   }
   function start(){
-    query=$('findTitle').value.trim();
-    const prefix=query.toLowerCase().replace(/[.\s]/g,'').match(/^(hr|s)[1-9]\d*$/);
-    if(prefix)$('origin').value=prefix[1];
+    const older=+$('browseTerm').value<117;
+    $('olderNote').hidden=!older;
+    $('origin').parentElement.hidden=$('browsePanel').hidden=older;
+    $('findTitle').setCustomValidity('');
+    if(older){run++;reading=checking=false;return}
+    query=measureId($('findTitle').value)?'':$('findTitle').value.trim();
     limit=target=12;
     search();
   }
@@ -143,7 +162,7 @@ function explorer(){
     const queue=candidates().filter(r=>!r.check).sort((a,b)=>Number(!!a.error)-Number(!!b.error)).slice(0,10);
     checking=true;draw();
     async function worker(){
-      while(queue.length&&id===run&& !$('transparency').hidden){
+      while(queue.length&&id===run&& !$('finder').hidden){
         const row=queue.shift(),p={c,kind,number:row.number};
         try{
           row.error=false;
@@ -158,10 +177,26 @@ function explorer(){
     await Promise.all([worker(),worker()]);
     if(id===run){checking=false;draw()}
   };
-  $('browseForm').onsubmit=e=>{e.preventDefault();start()};
-  $('findTitle').oninput=()=>{if(!$('findTitle').value&&query)start()};
+  $('browseForm').onsubmit=e=>{
+    e.preventDefault();
+    const input=$('findTitle'),term=$('browseTerm').value;
+    if(measureId(input.value)||+term<117){
+      $('finder').returnY=0;
+      return submitBill(term,input);
+    }
+    start();
+  };
+  $('findTitle').oninput=()=>{
+    $('findTitle').setCustomValidity('');
+    if(!$('findTitle').value&&query)start();
+  };
   $('mode').onchange=()=>{configure();start()};
-  $('browseTerm').onchange=$('gap').onchange=start;
+  $('gap').onchange=start;
+  $('browseTerm').onchange=()=>{
+    const term=+$('browseTerm').value;
+    if(term<117||($('mode').value==='ended'&&term===congressNow())||($('mode').value==='quiet'&&term!==congressNow()))$('mode').value='all';
+    configure();start();
+  };
   $('origin').onchange=()=>{
     if(/^(hr|s)[1-9]\d*$/i.test($('findTitle').value.replace(/[.\s]/g,'')))$('findTitle').value='';
     start();
@@ -179,6 +214,7 @@ function explorer(){
     if($('moreResults').fetchMore){target=Math.max(limit,candidates().length+1);search()}
     else draw();
   };
+  $('finder').hasResults=true;
   configure();start();
 }
 

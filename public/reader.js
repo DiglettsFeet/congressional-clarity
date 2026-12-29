@@ -81,7 +81,8 @@ function renderReader(p,d){
     <details><summary>Full action history (${actions.length})</summary><ol class="steps">${actions.map(event).join('')}</ol></details>
     <details><summary>Voice votes and consent actions (${other.length})</summary>
     <p>These entries mention consent or a vote without individual names. They may concern procedure. We can’t infer how each member voted.</p><ol class="steps">${other.map(event).join('')}</ol></details>
-    <p class="links">${linkOut(d.url+'/all-actions','All actions')} ${linkOut(d.url+'/text','Official text')} <a href="#transparency">Compare with another bill →</a></p>`;
+    <p class="links">${linkOut(d.url+'/all-actions','All actions')} ${linkOut(d.url+'/text','Official text')} <a id="compareCurrent" href="#legislation">Compare with another bill →</a></p>`;
+  $('compareCurrent').onclick=()=>{$('finder').comparison=p};
   findRelatives(p,d);
   lazy('support',p,'support',(box,counts)=>{
     box.innerHTML=Object.keys(counts).length?table(['Party','Active cosponsors'],Object.entries(counts).map(([k,n])=>[esc(({R:'Republican',D:'Democratic',I:'Independent'})[k]||k),n])):'No cosponsors listed.';

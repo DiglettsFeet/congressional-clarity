@@ -118,4 +118,12 @@ pre{padding:15px;background:#f6f6f1;font:15px/1.65 ui-monospace,monospace}
 .diff del,.diff ins{display:block;padding:6px 10px}
 .diff del{background:#ffe6e2;color:#842719}
 .diff ins{background:#daf4e7;color:#104d36}
-@media(max-width:760px){nav{gap:9px 15px}nav a{font-size:14px}.filters label{flex-basis:100%}#reader details{padding:13px}#story button{margin-right:0}.steps{font-size:15px}#learn h1,#transparency h1{font-size:36px}}
+@media(max-width:760px){nav{gap:9px 15px}nav a{font-size:14px}.filters label{flex-basis:100%}#reader details{padding:13px}#story button{margin-right:0}.steps{font-size:15px}#learn h1,#legislation h1{font-size:36px}}
+
+#billPage h1{font-size:clamp(28px,4vw,46px);overflow-wrap:anywhere}
+#finder #pair{background:transparent;border:0;padding:0}
+#finder #pair[open]{background:white;border:1px solid var(--line);padding:18px}
+#finder #browseForm{margin-top:22px}
+#finder #browseForm input{min-width:0}
+#finder #browseForm label{min-width:0}
+#finder #browsePanel{border-top:1px solid var(--line)}
