@@ -2,7 +2,8 @@ import json
 import re
 import unittest
 from xml.etree import ElementTree as ET
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+from api import records
 import seo
 
 
@@ -57,6 +58,15 @@ class SearchPages(unittest.TestCase):
                 self.assertEqual(len(urls),101)
             if path==seo.MAPS[1]:
                 self.assertIn(seo.BASE+'/members/d000002',urls)
+
+    def test_directory_deduplicates_and_recovers_boundary_gaps(self):
+        def page(path, query):
+            offset = int(query.split('offset=')[1])
+            ids = {0:[1,2],250:[2,4],500:[],125:[2,3],375:[4]}[offset]
+            return dict(pagination=dict(count=4),members=[dict(name='Member',bioguideId=str(i)) for i in ids])
+        with patch.object(records,'congress',side_effect=page):
+            rows = records.current_directory.__wrapped__(0)
+        self.assertEqual({m['id'] for m in rows},{'1','2','3','4'})
 
     def test_errors(self):
         for path in ['/learn/nonexistent','/members/not-a-member','/bill/999/hr/12','/bill/119/bad/12']:

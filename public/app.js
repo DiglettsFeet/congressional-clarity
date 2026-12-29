@@ -30,7 +30,7 @@ function page(){
   if(old||path!==location.pathname)history.replaceState(null,'',path+location.search);
   const {section:current,state,member,bill:billRoute,topic}=route(path);
   const tab=current==='profile'?'members':current;
-  const keepHead=firstView&&document.querySelector('link[rel="canonical"]').pathname===path;
+  const keepHead=firstView&&new URL(document.querySelector('link[rel="canonical"]').href).pathname===path;
   firstView=false;
   const title={bills:'Floor votes',members:'Members',profile:'Member profile',learn:'Learn',about:'About',legislation:'Legislation'};
   if(!keepHead){

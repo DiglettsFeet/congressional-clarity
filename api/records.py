@@ -387,12 +387,23 @@ def document(c, kind, number, code):
 @lru_cache(maxsize=2)
 def current_directory(window):
     def names(offset):
-        response = congress(f'member/congress/{current_congress()}', f'&currentMember=true&offset={offset}')
-        return [dict(id=m['bioguideId'], name=m['name'], state=m.get('state', ''))
-                for m in response['members']]
-    # The current membership fits in three pages of 250 records.
+        return congress(f'member/congress/{current_congress()}', f'&currentMember=true&offset={offset}')
+
+    rows = {}
+    def merge(page):
+        for m in page['members']:
+            rows[m['bioguideId']] = dict(id=m['bioguideId'], name=m['name'], state=m.get('state',''))
+
+    # Updates with identical timestamps can move across page boundaries.
+    # Only fetch overlapping pages when the first pass missed distinct IDs.
     with ThreadPoolExecutor(max_workers=3) as pool:
-        rows = {m['id']: m for page in pool.map(names, (0, 250, 500)) for m in page}
+        pages = list(pool.map(names, (0, 250, 500)))
+        for page in pages:
+            merge(page)
+        expected = max(int(page.get('pagination',{}).get('count') or 0) for page in pages)
+        if len(rows) < expected or len(rows) < sum(len(page['members']) for page in pages):
+            for page in pool.map(names, (125, 375)):
+                merge(page)
     return list(rows.values())
 
 
