@@ -27,7 +27,7 @@ function explorer(){
   const earlier=Array.from({length:24},(_,i)=>option(116-i)).join('');
   $('finder').innerHTML=`<small>LEGISLATION</small><h1>Find a bill</h1>
     <p>Search bill titles or enter a full number like H.R. 82 or S.Res. 10 to open a measure directly.</p>
-    <form id="browseForm">
+    <form id="browseForm" autocomplete="off">
       <label style="flex:auto">Title or measure number<input type="search" id="findTitle" placeholder="Infrastructure or H.R. 82"></label>
       <label>Congress<select id="browseTerm">${terms}<optgroup label="By number only">${earlier}</optgroup></select></label>
       <label>Introduced in<select id="origin"><option value="hr">House</option><option value="s">Senate</option></select></label>
@@ -216,6 +216,12 @@ function explorer(){
   };
   $('finder').hasResults=true;
   configure();start();
+  // Browsers can restore form values after the initial request has started.
+  window.addEventListener('pageshow',()=>{
+    if(+$('browseTerm').value!==c||$('origin').value!==kind){
+      $('browseTerm').onchange();
+    }
+  },{once:true});
 }
 
 async function comparePair(fields){
