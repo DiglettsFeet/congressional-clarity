@@ -6,35 +6,59 @@
   "rewrites": [
     {
       "source": "/legislation",
-      "destination": "/index.html"
+      "destination": "/api/records?page=/legislation"
     },
     {
       "source": "/members",
-      "destination": "/index.html"
+      "destination": "/api/records?page=/members"
     },
     {
       "source": "/members/:name",
-      "destination": "/index.html"
+      "destination": "/api/records?page=/members/:name"
     },
     {
       "source": "/bill/:congress/:type/:number",
-      "destination": "/index.html"
+      "destination": "/api/records?page=/bill/:congress/:type/:number"
     },
     {
       "source": "/learn",
-      "destination": "/index.html"
+      "destination": "/api/records?page=/learn"
     },
     {
       "source": "/learn/:term",
-      "destination": "/index.html"
+      "destination": "/api/records?page=/learn/:term"
     },
     {
       "source": "/about",
-      "destination": "/index.html"
+      "destination": "/api/records?page=/about"
     },
     {
-      "source": "/transparency",
-      "destination": "/index.html"
+      "source": "/sitemap.xml",
+      "destination": "/api/records?page=/sitemap.xml"
+    },
+    {
+      "source": "/sitemap-pages.xml",
+      "destination": "/api/records?page=/sitemap-pages.xml"
+    },
+    {
+      "source": "/sitemap-members.xml",
+      "destination": "/api/records?page=/sitemap-members.xml"
+    },
+    {
+      "source": "/sitemap-bills.xml",
+      "destination": "/api/records?page=/sitemap-bills.xml"
     }
-  ]
+  ],
+  "redirects": [
+    {
+      "source": "/transparency",
+      "destination": "/legislation",
+      "permanent": true
+    }
+  ],
+  "functions": {
+    "api/records.py": {
+      "includeFiles": "public/**"
+    }
+  }
 }

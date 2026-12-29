@@ -43,3 +43,9 @@ python -m unittest
 node test_explain.js
 node test_reader.js
 ```
+
+## Search visibility
+
+Submit https://congressionalclarity.org/sitemap.xml in the verified Google Search Console property. Its child maps cover the public sections, lessons, delegations, current members, two historical examples and the most recently updated measures. The maps use the production .org domain on every deployment. The homepage is static. Vercel rewrites other public routes to the Python handler which renders HTML and shares loaded records with the browser. JSON endpoints carry a noindex header.
+
+The data declarations at the start of public/routes.js and public/learn.js are JSON literals shared with seo.py. Preserve JSON syntax there. Run python -m unittest, node test_routes.js, node test_reader.js and node test_explain.js before deploying.

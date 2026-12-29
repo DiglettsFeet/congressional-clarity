@@ -384,7 +384,8 @@ def document(c, kind, number, code):
 
 
 
-def current_directory():
+@lru_cache(maxsize=2)
+def current_directory(window):
     def names(offset):
         response = congress(f'member/congress/{current_congress()}', f'&currentMember=true&offset={offset}')
         return [dict(id=m['bioguideId'], name=m['name'], state=m.get('state', ''))
@@ -397,7 +398,7 @@ def current_directory():
 
 def lookup(q):
     if q.get('directory') == '1':
-        return current_directory()
+        return current_directory(int(time.time()//900))
     if 'browse' in q:
         return browse(int(q['c']), q['kind'], int(q['browse']))
     if q.get('recent') in ('1','current'):
@@ -442,10 +443,28 @@ def lookup(q):
 
 
 class handler(BaseHTTPRequestHandler):
+    def do_HEAD(self):
+        self.do_GET()
+
     def do_GET(self):
+        params = {k:v[0] for k,v in parse_qs(urlsplit(self.path).query).items()}
+        if 'page' in params:
+            from seo import response
+            status, mime, content = response(params['page'], lookup)
+            data = content.encode('utf-8')
+            self.send_response(status)
+            self.send_header('Content-Type',mime+'; charset=utf-8')
+            self.send_header('Content-Length',str(len(data)))
+            self.send_header('Cache-Control','public, max-age=0, s-maxage=900, stale-while-revalidate=3600' if status==200 else 'no-store')
+            if status==503:
+                self.send_header('Retry-After','120')
+            self.end_headers()
+            if self.command!='HEAD':
+                self.wfile.write(data)
+            return
         status = 200
         try:
-            result = lookup({k:v[0] for k,v in parse_qs(urlsplit(self.path).query).items()})
+            result = lookup(params)
         except HTTPError as exc:
             status = 502
             result = {'error':{404:'No matching record. Check the Congress and number.',
@@ -459,7 +478,9 @@ class handler(BaseHTTPRequestHandler):
         except Exception:
             status, result = 502, {'error':'Could not load this record. Try again or use the official link.'}
         self.send_response(status)
+        self.send_header('X-Robots-Tag','noindex')
         self.send_header('Content-Type','application/json')
         self.send_header('Cache-Control','public, max-age=60, s-maxage=900' if status==200 else 'no-store')
         self.end_headers()
-        self.wfile.write(json.dumps(result).encode())
+        if self.command!='HEAD':
+            self.wfile.write(json.dumps(result).encode())

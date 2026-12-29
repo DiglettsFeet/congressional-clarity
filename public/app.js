@@ -7,7 +7,19 @@ $('state').value = 'GA';
 
 const stateLabel=code=>statePaths[code].split('-').map(word=>word==='of'?word:word==='us'?'U.S.':word[0].toUpperCase()+word.slice(1)).join(' ');
 $('stateLinks').innerHTML=states.map(code=>`<a href="${statePath(code)}">${stateLabel(code)}</a>`).join('');
+const initialData=$('preloaded')?JSON.parse($('preloaded').textContent):null;
+$('preloaded')?.remove();
 const knownMembers=new Map();
+if(initialData?.data?.id)knownMembers.set(initialData.path.slice(9),initialData.data.id);
+let firstView=true;
+function updateMetadata(path,description){
+  const canonical=document.querySelector('link[rel="canonical"]');
+  const schema=document.querySelector('script[type="application/ld+json"]');
+  canonical.href='https://congressionalclarity.org'+path;
+  document.querySelector('meta[name="description"]').content=description.slice(0,168);
+  schema.textContent=JSON.stringify({'@context':'https://schema.org','@type':path==='/'?'WebSite':'WebPage',
+    name:path==='/'?'Congressional Clarity':document.title,url:canonical.href,description:description.slice(0,168)});
+}
 function navigate(path){
   if(location.pathname!==path)history.pushState(null,'',path);
   page();
@@ -18,8 +30,18 @@ function page(){
   if(old||path!==location.pathname)history.replaceState(null,'',path+location.search);
   const {section:current,state,member,bill:billRoute,topic}=route(path);
   const tab=current==='profile'?'members':current;
+  const keepHead=firstView&&document.querySelector('link[rel="canonical"]').pathname===path;
+  firstView=false;
   const title={bills:'Floor votes',members:'Members',profile:'Member profile',learn:'Learn',about:'About',legislation:'Legislation'};
-  document.title=(state?stateLabel(state)+' delegation':topic||title[current])+' · Congressional Clarity';
+  if(!keepHead){
+    document.title=(state?stateLabel(state)+' delegation':topic||title[current])+' · Congressional Clarity';
+    updateMetadata(path,state?'View the '+stateLabel(state)+' congressional delegation and voting records.':
+      topic?'Learn about '+topic+' in Congress.':{
+        bills:'Read bills and see how members of Congress voted.',members:'Find your current senators and representatives.',
+        learn:'Explore the legislative process, government and voting rules.',about:'Explore congressional sources and coverage.',
+        legislation:'Find bill summaries, compare legislation and read recorded votes.',profile:'Read congressional service and voting history.'
+      }[current]);
+  }
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==current);
   document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.pathname===(tab==='bills'?'/':'/'+tab)));
   if(current==='learn') learnPage(topic);
@@ -44,6 +66,7 @@ function page(){
     $('state').value=state;
     if($('people').dataset.state!==state)delegation(state);
   }
+  $('initial')?.remove();
   window.scrollTo(0,returning?$('finder').returnY||0:0);
   if(current==='legislation'&&!billRoute&&$('finder').comparison){
     const {c,kind,number}=$('finder').comparison;
@@ -57,6 +80,13 @@ async function load(target, params, render){
   const token = target.token = Symbol();
   target.textContent='Loading official records…';
   try {
+    if(initialData?.path===location.pathname && initialData.data &&
+       (target===$('results')||target===$('people')||target===$('bio'))){
+      const data=initialData.data;
+      initialData.data=null;
+      render(data);
+      return;
+    }
     const response=await fetch('/api/records?'+new URLSearchParams(params));
     const data=await response.json();
     if(!response.ok) throw Error(data.error || 'Failed to load records.');
@@ -103,7 +133,10 @@ function openBill(c,kind,number){
   const target=$('results');
   const params={c,kind,number};
   load(target,{c,kind,number},data=>{
-    document.title=prefixes[kind]+" "+number+" · "+data.title+" · Congressional Clarity";
+    if(!document.querySelector('#initial')){
+      document.title=prefixes[kind]+" "+number+" · "+data.title+" · Congressional Clarity";
+      updateMetadata(location.pathname,prefixes[kind]+' '+number+' · '+data.title+' · '+(data.summary||data.latest?.text||''));
+    }
     target.innerHTML=`<small>${ordinal(c)} CONGRESS · ${prefixes[kind]} ${number} · ${esc(data.topic)}</small>
       <h1>${esc(data.title)}</h1><a href="${esc(data.url)}" target="_blank" rel="noopener">View on Congress.gov ↗</a>
       ${data.latest?`<p><b class="latest">Latest action · ${esc(data.latest.actionDate)}</b> ${esc(data.latest.text)}</p>`:''}
@@ -157,19 +190,13 @@ async function recentActions(){
       target.replaceChildren();
       if(!rows.length) target.textContent='No major actions in this batch. Choose All recent actions to see other updates.';
       for(const r of rows.slice(0,count)){
-        const button=document.createElement('button');
+        const button=document.createElement('a');
+        button.href='/bill/'+r.c+'/'+r.kind+'/'+r.number;
         const bill=prefixes[r.kind]+' '+r.number;
         const date=new Date(r.date+'T00:00:00Z').toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'});
         button.innerHTML=`<small>${esc(date)} · ${esc(r.stage||'Latest action')}</small>
           <strong>${esc(r.title)}</strong><span>${esc(r.text)}</span>
           <span class="openBill">${esc(bill)} · ${ordinal(r.c)} Congress →</span>`;
-        button.onclick=()=>{
-          $('term').value=r.c;
-          $('number').setCustomValidity('');
-          $('number').value=bill;
-          $('search').requestSubmit();
-
-        };
         target.append(button);
       }
       more.hidden=count>=rows.length;
@@ -219,7 +246,10 @@ async function openMember(key){
   }
   load(target,{member:id},m=>{
     $('back').href=statePath(m.state);
-    document.title=m.name+' · Votes and legislation · Congressional Clarity';
+    if(!$('initial')){
+      document.title=m.name+' · Votes and legislation · Congressional Clarity';
+      updateMetadata(location.pathname,'Explore recorded votes by issue and congressional service for '+m.name+' of '+m.state+'.');
+    }
     renderProfile(m);
   });
 }

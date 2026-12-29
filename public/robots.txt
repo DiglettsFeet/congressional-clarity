@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://congressionalclarity.org/sitemap.xml
