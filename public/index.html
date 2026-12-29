@@ -5,7 +5,7 @@
 <title>Congressional Clarity · Floor votes</title>
 <link rel="stylesheet" href="/style.css">
 <header><div class="wrap"><a href="/" class="logo"><svg viewBox="0 0 40 40" width="37" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 15L20 5l17 10H3Zm4 4h26M8 21v9m8-9v9m8-9v9m8-9v9M5 32h30M2 36h36"/></svg>Congressional Clarity</a>
-<nav><a href="#bills">Home</a><a href="#legislation">Legislation</a><a href="#members">Members</a><a href="#learn">Learn</a><a href="#about">About</a></nav></div></header>
+<nav><a href="/">Home</a><a href="/legislation">Legislation</a><a href="/members">Members</a><a href="/learn">Learn</a><a href="/about">About</a></nav></div></header>
 <main class="wrap">
 <section id="bills">
 <div class="hero"><small>U.S. CONGRESS &nbsp; / &nbsp; ROLL CALLS</small>
@@ -13,7 +13,7 @@
 <p>Find a bill or resolution, choose a floor vote and see where each member stood.</p>
 <form id="search"><label>Congress<select id="term"><option value="119">119th · 2025–26</option><option value="118">118th · 2023–24</option><option value="117">117th · 2021–22</option><option value="120">120th · 2027–28</option></select></label>
 <label>Bill or resolution number<input id="number" placeholder="e.g. H.R. 82" required maxlength="25"></label>
-<button>Find votes &nbsp; →</button></form><div class="examples"><a href="#legislation">Search by title or compare bills →</a></div></div>
+<button>Find votes &nbsp; →</button></form><div class="examples"><a href="/legislation">Search by title or compare bills →</a></div></div>
 
 <aside class="guide" aria-labelledby="guide-heading">
 <h2 id="guide-heading">Which proposals can become law?</h2>
@@ -39,13 +39,13 @@
 <section id="legislation" hidden>
 <div id="finder"></div>
 <div id="billPage" hidden>
-<a id="returnSearch" href="#legislation">← Search legislation</a>
+<a id="returnSearch" href="/legislation">← Search legislation</a>
 <div id="results" aria-live="polite"></div>
 </div>
 </section>
 <section id="learn" hidden></section>
-<section id="members" hidden><small>DELEGATIONS</small><h1>Find current members</h1><form id="directory"><label>State or territory<select id="state"></select></label><button>Show members →</button></form><div id="people" aria-live="polite"></div></section>
-<section id="profile" hidden><a id="back" href="#members">← Back to delegation</a>
+<section id="members" hidden><small>DELEGATIONS</small><h1>Find current members</h1><form id="directory"><label>State or territory<select id="state"></select></label><button>Show members →</button></form><details><summary>Browse all states and territories</summary><div class="links" id="stateLinks"></div></details><div id="people" aria-live="polite"></div></section>
+<section id="profile" hidden><a id="back" href="/members">← Back to delegation</a>
 <div id="bio" aria-live="polite"></div></section>
 <section id="about" hidden><small>METHODOLOGY</small><h1>About the records</h1>
 <p>Congressional Clarity is an independent guide to Congress. Our goal is to show what a proposal says, how it changed and what each vote decided. We don’t infer a member’s motives.</p>
@@ -56,8 +56,9 @@
 <p>Explanations in parentheses describe what a yes vote on the stated question would do. They do not describe the member’s motives. See the <a href="https://www.rpc.senate.gov/glossary">Senate procedure glossary</a> and the <a href="https://repcloakroom.house.gov/motion-to-recommit/">House guide to recommitting a bill</a>.</p>
 <p>Member history uses <a href="https://voteview.com/data">UCLA Voteview</a> member IDs, recorded positions and roll calls. Issues use CRS policy areas when provided and additional keyword matches on vote descriptions. Categories can overlap. Coverage depends on published records and may lag recent votes. A bill can have several votes, including procedural motions. A vote on one motion does not establish support for the bill.</p>
 <p>Roll calls show members serving at the time. The directory shows current members. Summaries may describe a different version of the bill. Records are requested on demand and may be cached for 15 minutes, with Voteview source data refreshed every 30 minutes.</p></section>
-<footer>Congressional Clarity &nbsp; / &nbsp; Independent civic project <a href="#about">Data sources ↗</a></footer>
+<footer>Congressional Clarity &nbsp; / &nbsp; Independent civic project <a href="/about">Data sources ↗</a></footer>
 </main>
+<script src="/routes.js"></script>
 <script src="/explain.js"></script>
 <script src="/learn.js"></script>
 <script src="/reader.js"></script>

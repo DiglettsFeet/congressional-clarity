@@ -48,7 +48,7 @@ const lessons={
     ['Sunset and effective date','An effective date tells you when a provision starts. A sunset tells you when it ends unless extended. Different sections of one law can start and end on different dates.']
   ]
 };
-function learnPage(){
+function learnPage(topic=''){
   const target=$('learn');
   target.innerHTML=`<small>CIVIC EDUCATION</small><h1>Learn how Congress works</h1>
   <p>Look up a word from a vote, follow a bill or test how many votes a motion needs.</p>
@@ -69,7 +69,7 @@ function learnPage(){
   <a href="https://www.senate.gov/about/powers-procedures/voting.htm">Senate voting</a>
   <a href="https://www.rpc.senate.gov/glossary">Senate glossary</a>
   <a href="https://www.gao.gov/products/gao-05-734sp">GAO budget glossary</a></p>`;
-  try{$('gloss').value=decodeURIComponent(location.hash.split('/')[1]||'')}catch{}
+  $('gloss').value=topic;
   function show(){
     const q=$('gloss').value.toLowerCase().trim();
     $('entries').innerHTML=Object.entries(lessons).map(([group,rows])=>{

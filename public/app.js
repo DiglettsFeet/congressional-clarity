@@ -1,18 +1,28 @@
 const $ = id => document.getElementById(id);
-const states = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI'.split(' ');
+const states=Object.keys(statePaths);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => '&#'+c.charCodeAt(0)+';');
 const options = states.map(s=>'<option>'+s+'</option>').join('');
 $('state').innerHTML = options;
 $('state').value = 'GA';
 
+const stateLabel=code=>statePaths[code].split('-').map(word=>word==='of'?word:word==='us'?'U.S.':word[0].toUpperCase()+word.slice(1)).join(' ');
+$('stateLinks').innerHTML=states.map(code=>`<a href="${statePath(code)}">${stateLabel(code)}</a>`).join('');
+const knownMembers=new Map();
+function navigate(path){
+  if(location.pathname!==path)history.pushState(null,'',path);
+  page();
+}
 function page(){
-  const match = location.hash.match(/^#members\/([A-Z]{2})(?:\/([A-Z]\d{6}))?$/);
-  const billRoute=location.hash.match(/^#bill\/(\d{2,3})\/(hr|s|[hs](?:j|con)?res)\/([1-9]\d{0,4})$/);
-  const part=location.hash.split('/')[0].slice(1);
-  const current = billRoute||part==='transparency'?'legislation':match ? (match[2]?'profile':'members') : ['members','about','learn','legislation'].includes(part) ? part : 'bills';
+  const old=legacyPath(location.hash);
+  const path=old||(location.pathname==='/transparency'?'/legislation':location.pathname.replace(/\/$/,'')||'/');
+  if(old||path!==location.pathname)history.replaceState(null,'',path+location.search);
+  const {section:current,state,member,bill:billRoute,topic}=route(path);
+  const tab=current==='profile'?'members':current;
+  const title={bills:'Floor votes',members:'Members',profile:'Member profile',learn:'Learn',about:'About',legislation:'Legislation'};
+  document.title=(state?stateLabel(state)+' delegation':topic||title[current])+' · Congressional Clarity';
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==current);
-  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(match?'members':current)));
-  if(current==='learn') learnPage();
+  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.pathname===(tab==='bills'?'/':'/'+tab)));
+  if(current==='learn') learnPage(topic);
   const returning=current==='legislation'&&!billRoute&&!$('billPage').hidden&&$('finder').hasResults;
   $('finder').hidden=current!=='legislation'||!!billRoute;
   $('billPage').hidden=!billRoute;
@@ -26,13 +36,13 @@ function page(){
     if(current==='legislation') explorer();
   }
   if(current==='bills') recentActions();
-  if(match){
-    const [,state,member]=match;
+  $('bio').token=null;
+  if(member){
+    $('back').href='/members';
+    openMember(member);
+  }else if(state){
     $('state').value=state;
-    if(member){
-      $('back').href='#members/'+state;
-      load($('bio'),{member},renderProfile);
-    }else if($('people').dataset.state!==state) delegation(state);
+    if($('people').dataset.state!==state)delegation(state);
   }
   window.scrollTo(0,returning?$('finder').returnY||0:0);
   if(current==='legislation'&&!billRoute&&$('finder').comparison){
@@ -93,6 +103,7 @@ function openBill(c,kind,number){
   const target=$('results');
   const params={c,kind,number};
   load(target,{c,kind,number},data=>{
+    document.title=prefixes[kind]+" "+number+" · "+data.title+" · Congressional Clarity";
     target.innerHTML=`<small>${ordinal(c)} CONGRESS · ${prefixes[kind]} ${number} · ${esc(data.topic)}</small>
       <h1>${esc(data.title)}</h1><a href="${esc(data.url)}" target="_blank" rel="noopener">View on Congress.gov ↗</a>
       ${data.latest?`<p><b class="latest">Latest action · ${esc(data.latest.actionDate)}</b> ${esc(data.latest.text)}</p>`:''}
@@ -124,9 +135,7 @@ function submitBill(c,input){
   input.setCustomValidity(found?'':'Enter a bill type and number, such as H.R. 82.');
   if(!found) return input.reportValidity();
   const [,kind,number]=found;
-  const hash='#bill/'+c+'/'+kind+'/'+number;
-  if(location.hash===hash) openBill(c,kind,number);
-  else location.hash=hash;
+  navigate('/bill/'+c+'/'+kind+'/'+number);
 }
 const prefixes={hr:'H.R.',s:'S.',hres:'H.Res.',sres:'S.Res.',hjres:'H.J.Res.',sjres:'S.J.Res.',hconres:'H.Con.Res.',sconres:'S.Con.Res.'};
 let feedTime=0, fetching=false;
@@ -182,23 +191,56 @@ setInterval(recentActions,60000);
 function seat(state, chamber, district){
   return chamber==='Senate'?'Senate':state+'-'+(Number(district)||'AL');
 }
+function rememberMember(m){
+  const key=memberSlug(m.name)||m.id.toLowerCase();
+  if(knownMembers.has(key)&&knownMembers.get(key)!==m.id)knownMembers.set(key,null);
+  else knownMembers.set(key,m.id);
+  return key;
+}
+async function openMember(key){
+  const target=$('bio');
+  let id=/^[a-z]\d{6}$/.test(key)?key.toUpperCase():knownMembers.get(key);
+  if(!id){
+    const token=target.token=Symbol();
+    target.textContent='Finding member…';
+    try{
+      const directory=await apiData({directory:1});
+      if(token!==target.token)return;
+      const matches=directory.filter(m=>memberSlug(m.name)===key);
+      if(matches.length!==1){
+        target.innerHTML=matches.length?'<h1>Choose a member</h1>'+matches.map(m=>
+          `<p><a href="/members/${esc(m.id.toLowerCase())}">${esc(m.name)} · ${esc(m.state)} · ${esc(m.id)}</a></p>`).join(''):
+          '<p>No current member found at this address. <a href="/members">Browse by state</a></p>';
+        return;
+      }
+      id=matches[0].id;
+      knownMembers.set(key,id);
+    }catch(e){if(token===target.token)target.textContent=e.message;return}
+  }
+  load(target,{member:id},m=>{
+    $('back').href=statePath(m.state);
+    document.title=m.name+' · Votes and legislation · Congressional Clarity';
+    renderProfile(m);
+  });
+}
 function delegation(state){
   const target=$('people');
   delete target.dataset.state;
   load(target,{state},members=>{
     members.sort((a,b)=>Number(b.chamber==='Senate')-Number(a.chamber==='Senate') ||
       Number(a.district||0)-Number(b.district||0) || a.name.localeCompare(b.name));
+    members.forEach(rememberMember);
     target.dataset.state=state;
     target.innerHTML=members.length ? table(['Member','Party','Seat'],members.map(m=>[
-      `<a href="#members/${state}/${encodeURIComponent(m.id)}">${esc(m.name)}</a>`,
+      `<a href="/members/${knownMembers.get(memberSlug(m.name))?memberSlug(m.name):m.id.toLowerCase()}">${esc(m.name)}</a>`,
       esc(m.party),esc(seat(state,m.chamber,m.district))])) : '<p>No current members returned.</p>';
   });
 }
 $('directory').onsubmit=e=>{
   e.preventDefault();
   const state=$('state').value;
-  if(location.hash==='#members/'+state) delegation(state);
-  else location.hash='members/'+state;
+  if(location.pathname===statePath(state))delegation(state);
+  else navigate(statePath(state));
 };
 
 const policyLabels={
@@ -288,7 +330,7 @@ function renderProfile(m){
         <strong>${esc(b.title||b.number)}</strong>
         <em class="${v.position==='Yea'?'yes':v.position==='Nay'?'no':''}">${esc(v.position)}</em> · ${esc(v.question||'Recorded motion')} ${b.votes.length>1?' · '+b.votes.length+' votes':''}${meaning(v.question,b.chamber)}</summary>
         ${b.votes.map(r=>`<article><b>${esc(r.position)}</b>${esc(r.date)} · ${esc(r.question)}${meaning(r.question,b.chamber)}<p>${esc(r.text)}</p>${r.url?`<a target="_blank" rel="noopener" href="${esc(r.url)}">Official roll call ↗</a>`:''}</article>`).join('')}
-        <a class="readerLink" href="#bill/${b.c}/${b.number.replace(/([A-Z]+)([0-9]+)/,(_,k,n)=>k.toLowerCase()+'/'+n)}">Read bill &amp; compare versions →</a> <button>Load bill summary</button> &nbsp; <a href="${esc(b.url)}" target="_blank" rel="noopener">Congress.gov ↗</a><p></p>`;
+        <a class="readerLink" href="/bill/${b.c}/${b.number.replace(/([A-Z]+)([0-9]+)/,(_,k,n)=>k.toLowerCase()+'/'+n)}">Read bill &amp; compare versions →</a> <button>Load bill summary</button> &nbsp; <a href="${esc(b.url)}" target="_blank" rel="noopener">Congress.gov ↗</a><p></p>`;
       d.querySelector('button').onclick=()=>{
         const [,kind,number]=b.number.match(/^([A-Z]+)(\d+)$/);
         load(d.lastElementChild,{c:b.c,kind:kind.toLowerCase(),number},data=>{
@@ -333,8 +375,16 @@ function renderProfile(m){
 $('number').oninput=()=>$('number').setCustomValidity('');
 $('search').onsubmit=e=>{e.preventDefault();submitBill($('term').value,$('number'))};
 $('finder').onclick=e=>{
-  if(e.target.closest('a[href^="#bill/"]'))$('finder').returnY=window.scrollY;
+  if(e.target.closest('a[href^="/bill/"]'))$('finder').returnY=window.scrollY;
 };
-window.onhashchange=page;
+document.addEventListener('click',e=>{
+  if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  const a=e.target.closest('a[href^="/"]');
+  if(!a||a.origin!==location.origin||a.target||a.hasAttribute('download'))return;
+  e.preventDefault();
+  navigate(a.pathname);
+});
+window.onpopstate=page;
+window.onhashchange=()=>{if(legacyPath(location.hash))page()};
 page();
 

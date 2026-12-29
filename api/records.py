@@ -384,7 +384,20 @@ def document(c, kind, number, code):
 
 
 
+def current_directory():
+    def names(offset):
+        response = congress(f'member/congress/{current_congress()}', f'&currentMember=true&offset={offset}')
+        return [dict(id=m['bioguideId'], name=m['name'], state=m.get('state', ''))
+                for m in response['members']]
+    # The current membership fits in three pages of 250 records.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        rows = {m['id']: m for page in pool.map(names, (0, 250, 500)) for m in page}
+    return list(rows.values())
+
+
 def lookup(q):
+    if q.get('directory') == '1':
+        return current_directory()
     if 'browse' in q:
         return browse(int(q['c']), q['kind'], int(q['browse']))
     if q.get('recent') in ('1','current'):

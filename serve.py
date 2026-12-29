@@ -1,10 +1,16 @@
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import re
 from urllib.parse import urlsplit
 from api.records import handler
 
 class Local(SimpleHTTPRequestHandler):
     def __init__(self, *args):
         super().__init__(*args, directory='public')
+
+    def send_head(self):
+        if re.fullmatch(r'/(?:legislation|transparency|about|(?:members|learn)(?:/[^/]+)?|bill/[^/]+/[^/]+/[^/]+)/?', urlsplit(self.path).path):
+            self.path = '/index.html'
+        return super().send_head()
 
     def do_GET(self):
         if urlsplit(self.path).path == '/api/records':

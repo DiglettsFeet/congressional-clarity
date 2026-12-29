@@ -21,7 +21,7 @@ function statusNote(d){
 }
 
 const linkOut=(url,label)=>/^https:\/\//i.test(url||'')?`<a target="_blank" rel="noopener" href="${esc(url)}">${esc(label)} ↗</a>`:esc(label);
-const billLink=(p,label)=>`<a href="#bill/${Number(p.c)}/${esc(p.kind)}/${Number(p.number)}">${esc(label||prefixes[p.kind]+' '+p.number)}</a>`;
+const billLink=(p,label)=>`<a href="/bill/${Number(p.c)}/${esc(p.kind)}/${Number(p.number)}">${esc(label||prefixes[p.kind]+' '+p.number)}</a>`;
 const days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
 function lazy(id,p,view,render){
   const box=$(id), target=box.lastElementChild;
@@ -37,7 +37,7 @@ function outcome(p,data){
 }
 function relatedTerms(text){
   const words=['cloture','filibuster','recommit','unanimous consent','voice vote','previous question','conference','amendment','reconciliation','veto','appropriation','discharge petition'];
-  return words.filter(k=>text.toLowerCase().includes(k)).map(k=>`<a href="#learn/${encodeURIComponent(k)}">${k}</a>`).join(' · ');
+  return words.filter(k=>text.toLowerCase().includes(k)).map(k=>`<a href="/learn/${slug(k)}">${k}</a>`).join(' · ');
 }
 function renderReader(p,d){
   const t=$('reader'), summary=d.summary.replace(/\s+/g,' ').trim();
@@ -63,13 +63,13 @@ function renderReader(p,d){
     <h3>${esc(status===d.latest?.text?(statusNote(d)||'Read the proposal'):status)}</h3>
     ${direct?quickRead(p,cut)+'<div>Summary version · '+esc(d.summaryDate)+' · '+linkOut(d.url+'/all-info','Source')+'</div>':'<p>No usable CRS summary is available. Check the original text below.</p>'}
     <div class="facts"><div>Introduced<span>${esc(d.introduced||'Unknown')}</span></div><div>Sponsor<span>${esc(d.sponsor||'Unavailable')}</span></div><div>Cosponsors<span>${esc(d.cosponsors??'Unavailable')}</span></div></div></div>
-    <p class="links"><a href="#learn">Voting glossary</a> ${terms}</p>
+    <p class="links"><a href="/learn">Voting glossary</a> ${terms}</p>
     <details><summary>What changes, who is affected and when?</summary>
     <p>These are selected sentences from the official summary. They may refer to an earlier version. Check the full text for exceptions.</p>
     ${extracts('Changes to look for',changes)}${extracts('People and organizations mentioned',people)}
     ${extracts('Dates and deadlines',timing)}${extracts('Money and funding',cash)}
     <h3>Congressional Budget Office</h3>${d.estimates.map(e=>`<p>${linkOut(e.url,e.title)} · ${esc(e.date)}</p>`).join('')||'<p>No estimate linked in this record. The cost is unknown.</p>'}
-    <a href="#learn/appropriation">How authorized amounts differ from actual funding →</a></details>
+    <a href="/learn/appropriation">How authorized amounts differ from actual funding →</a></details>
     <details><summary>Full official summary ${esc(d.summaryDate)}</summary><p>${esc(summary||'No published summary found.')}</p></details>
     <details id="versions"><summary>Read the text, explore provisions &amp; compare versions</summary><div></div></details>
     <details id="refs"><summary>Committees, amendments &amp; related bills</summary><div></div></details>
@@ -81,7 +81,7 @@ function renderReader(p,d){
     <details><summary>Full action history (${actions.length})</summary><ol class="steps">${actions.map(event).join('')}</ol></details>
     <details><summary>Voice votes and consent actions (${other.length})</summary>
     <p>These entries mention consent or a vote without individual names. They may concern procedure. We can’t infer how each member voted.</p><ol class="steps">${other.map(event).join('')}</ol></details>
-    <p class="links">${linkOut(d.url+'/all-actions','All actions')} ${linkOut(d.url+'/text','Official text')} <a id="compareCurrent" href="#legislation">Compare with another bill →</a></p>`;
+    <p class="links">${linkOut(d.url+'/all-actions','All actions')} ${linkOut(d.url+'/text','Official text')} <a id="compareCurrent" href="/legislation">Compare with another bill →</a></p>`;
   $('compareCurrent').onclick=()=>{$('finder').comparison=p};
   findRelatives(p,d);
   lazy('support',p,'support',(box,counts)=>{
@@ -281,6 +281,6 @@ function fundingPanel(text){
   return `<h3>Follow the funding</h3>
     <p>These phrases can point to different stages of funding. Check the program, year and conditions before comparing amounts. Proposed amounts may change. Actual payments require separate spending records.</p>
     ${group('Possible authorizations',authorizes)}${group('Possible appropriations',allocates)}${group('Other funding references',unclear)}
-    <p class="links"><a href="#learn/appropriation">How funding works</a><a href="https://www.usaspending.gov/search" target="_blank" rel="noopener">Search federal spending ↗</a></p>`;
+    <p class="links"><a href="/learn/appropriation">How funding works</a><a href="https://www.usaspending.gov/search" target="_blank" rel="noopener">Search federal spending ↗</a></p>`;
 }
 

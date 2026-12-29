@@ -32,7 +32,7 @@ function explorer(){
       <label>Congress<select id="browseTerm">${terms}<optgroup label="By number only">${earlier}</optgroup></select></label>
       <label>Introduced in<select id="origin"><option value="hr">House</option><option value="s">Senate</option></select></label>
       <button>Search</button></form>
-    <div class="examples">Try <a href="#bill/118/hr/82">Social Security Fairness Act</a> or <a href="#bill/117/hr/3684">Infrastructure Investment and Jobs Act</a>.</div>
+    <div class="examples">Try <a href="/bill/118/hr/82">Social Security Fairness Act</a> or <a href="/bill/117/hr/3684">Infrastructure Investment and Jobs Act</a>.</div>
     <details id="pair"><summary>Compare bills across Congresses and chambers</summary>
     <p>Choose a pair to look for reused provisions, companion bills or language carried into a larger bill. Try two versions of the Social Security Fairness Act.</p>
     <form class="filters" id="pairForm">${['First','Second'].map((name,i)=>`<label>${name} Congress<select>${terms}${earlier}</select></label><label>${name} bill<input required value="H.R. 82"></label>`).join('')}<button>Compare bills</button></form>

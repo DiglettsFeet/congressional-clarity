@@ -30,7 +30,7 @@ Recorded votes include procedural votes and amendments. Read the question and ac
 
 ## Bill reader, lessons and transparency
 
-Open #bill/118/hr/82 for an example, #learn for the searchable lessons and simulations, or #transparency for the explorer. Bill, committee, cosponsor, amendment, version and related-measure records come from Congress.gov. Official text is fetched on demand from GovInfo using a validated BILLS package identifier. No additional API credential is required.
+Open /bill/118/hr/82 for an example, /learn for the searchable lessons and simulations, or /legislation for the explorer. Bill, committee, cosponsor, amendment, version and related-measure records come from Congress.gov. Official text is fetched on demand from GovInfo using a validated BILLS package identifier. No additional API credential is required.
 
 Quick reads select sentences and simplify common phrases. The 118th Congress H.R. 82 guide is written specifically for that bill. The reader flags candidate sections and funding language using keywords. It cannot compute net costs, identify intent or reconcile payments with enacted funding. A linked CBO estimate may cover another version.
 
